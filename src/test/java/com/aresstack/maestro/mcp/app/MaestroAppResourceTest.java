@@ -22,8 +22,8 @@ class MaestroAppResourceTest {
 
             String html = new String(input.readAllBytes(), StandardCharsets.UTF_8);
 
-            assertTrue(html.contains("BUCH"), "The compact book selector must be bundled.");
-            assertTrue(html.contains("LEKTION"), "The compact lesson selector must be bundled.");
+            assertTrue(html.contains("Buch auswählen"), "The compact book selector must be bundled.");
+            assertTrue(html.contains("Lektion auswählen"), "The compact lesson selector must be bundled.");
             assertTrue(html.contains("Lösungen"), "The answer-key workspace must be bundled.");
             assertFalse(html.contains("Dein Spanischunterricht."),
                     "The obsolete promotional hero must not be bundled.");
