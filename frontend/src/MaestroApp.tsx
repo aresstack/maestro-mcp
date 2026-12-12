@@ -1,35 +1,56 @@
-import { useCallback, useState } from "react";
 import { useApp } from "@modelcontextprotocol/ext-apps/react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { MaestroInteractionService } from "./application/MaestroInteractionService";
+import { EmptyWorkspace } from "./components/EmptyWorkspace";
+import { PageWorkspace } from "./components/PageWorkspace";
+import { SolutionsWorkspace } from "./components/SolutionsWorkspace";
+import { INITIAL_COURSE_CATALOG } from "./data/initialCourseCatalog";
+import { pageCount, SECTION_LABELS } from "./domain/maestro";
+import type {
+  LearningContext,
+  LearningPageContext,
+  LearningSection,
+  SolutionArea
+} from "./domain/maestro";
+import { McpHostGateway } from "./infrastructure/McpHostGateway";
 
-type Section = "overview" | "coursebook" | "workbook" | "audio" | "exercises" | "grammar";
+type PageIndexKey = "coursebook" | "workbook" | "coursebookSolutions" | "workbookSolutions";
 
-const sectionLabels: Record<Section, string> = {
-  overview: "Übersicht",
-  coursebook: "Kursbuch",
-  workbook: "Arbeitsbuch",
-  audio: "Audio",
-  exercises: "Übungen",
-  grammar: "Grammatik"
+interface PageIndexes {
+  coursebook: number;
+  workbook: number;
+  coursebookSolutions: number;
+  workbookSolutions: number;
+}
+
+const INITIAL_PAGE_INDEXES: PageIndexes = {
+  coursebook: 0,
+  workbook: 0,
+  coursebookSolutions: 0,
+  workbookSolutions: 0
 };
 
-const sections: Section[] = [
-  "overview",
-  "coursebook",
-  "workbook",
-  "audio",
-  "exercises",
-  "grammar"
+const SECTION_TABS: Array<{ id: LearningSection; label: string }> = [
+  { id: "overview", label: "Übersicht" },
+  { id: "coursebook", label: "Kursbuch" },
+  { id: "workbook", label: "Arbeitsbuch" },
+  { id: "audio", label: "Audio" },
+  { id: "exercises", label: "Übungen" },
+  { id: "solutions", label: "Lösungen" },
+  { id: "grammar", label: "Grammatik" }
 ];
 
 function MaestroApp() {
-  const [selectedLesson, setSelectedLesson] = useState(1);
-  const [selectedPage, setSelectedPage] = useState(1);
-  const [activeSection, setActiveSection] = useState<Section>("overview");
-  const [exerciseAnswer, setExerciseAnswer] = useState("");
+  const [selectedCourseId, setSelectedCourseId] = useState(INITIAL_COURSE_CATALOG[0].id);
+  const [selectedLessonNumber, setSelectedLessonNumber] = useState(1);
+  const [activeSection, setActiveSection] = useState<LearningSection>("overview");
+  const [pageIndexes, setPageIndexes] = useState<PageIndexes>(INITIAL_PAGE_INDEXES);
+  const [solutionArea, setSolutionArea] = useState<SolutionArea>("coursebook");
   const [status, setStatus] = useState("");
+  const [contextSyncState, setContextSyncState] = useState<"connecting" | "syncing" | "synced" | "error">("connecting");
 
-  const { app, error } = useApp({
-    appInfo: { name: "Maestro", version: "0.1.0" },
+  const { app, isConnected, error } = useApp({
+    appInfo: { name: "Maestro", version: "0.2.0" },
     capabilities: {},
     onAppCreated: (createdApp) => {
       createdApp.onerror = (appError) => {
@@ -38,85 +59,238 @@ function MaestroApp() {
     }
   });
 
-  const buildTeacherMessage = useCallback(
-    (instruction: string) =>
-      [
-        "Maestro-Lernkontext:",
-        "Kurs: Spanisch A1 (Demokurs)",
-        "Lektion: " + selectedLesson,
-        "Bereich: " + sectionLabels[activeSection],
-        "Seite: " + selectedPage,
-        "",
-        instruction,
-        "",
-        "Übernimm die Rolle meines Spanischlehrers. Erkläre auf Deutsch und verwende einfache spanische Beispiele auf A1-Niveau. Stelle Rückfragen und lasse mich möglichst selbst auf die Lösung kommen."
-      ].join("\n"),
-    [activeSection, selectedLesson, selectedPage]
+  const interactionService = useMemo(
+    () => app ? new MaestroInteractionService(new McpHostGateway(app)) : null,
+    [app]
   );
 
-  const sendToTeacher = useCallback(
-    async (instruction: string) => {
-      if (!app) {
-        setStatus("Die Verbindung zum Chat-Assistenten ist noch nicht verfügbar.");
-        return;
-      }
+  const selectedCourse = INITIAL_COURSE_CATALOG.find(course => course.id === selectedCourseId)
+    ?? INITIAL_COURSE_CATALOG[0];
 
-      try {
-        const result = await app.sendMessage({
-          role: "user",
-          content: [{ type: "text", text: buildTeacherMessage(instruction) }]
-        });
+  const selectedLesson = selectedCourse.lessons.find(lesson => lesson.number === selectedLessonNumber)
+    ?? selectedCourse.lessons[0];
 
-        setStatus(
-          result.isError
-            ? "Die Nachricht konnte nicht an ChatGPT übergeben werden."
-            : "Dein Lernkontext wurde an ChatGPT übergeben."
-        );
-      } catch (sendError) {
-        console.error("Could not send the learning context to the host", sendError);
-        setStatus("Die Nachricht konnte nicht an ChatGPT übergeben werden.");
-      }
-    },
-    [app, buildTeacherMessage]
-  );
+  const pageContext = useMemo<LearningPageContext | undefined>(() => {
+    if (activeSection === "coursebook") {
+      return {
+        area: "Kursbuch",
+        pageNumber: pageIndexes.coursebook + 1,
+        pageCount: pageCount(selectedLesson.coursebookPages),
+        pdfPageNumber: selectedLesson.coursebookPages.firstPage + pageIndexes.coursebook
+      };
+    }
 
-  const startLesson = useCallback(() => {
-    void sendToTeacher("Beginne mit mir den Unterricht in dieser Lektion.");
-  }, [sendToTeacher]);
+    if (activeSection === "workbook") {
+      return {
+        area: "Arbeitsbuch",
+        pageNumber: pageIndexes.workbook + 1,
+        pageCount: pageCount(selectedLesson.workbookPages),
+        pdfPageNumber: selectedLesson.workbookPages.firstPage + pageIndexes.workbook
+      };
+    }
 
-  const askForCorrection = useCallback(() => {
-    const answer = exerciseAnswer.trim();
-    if (!answer) {
-      setStatus("Gib zuerst deine Antwort ein.");
+    if (activeSection === "solutions") {
+      const isCoursebook = solutionArea === "coursebook";
+      const range = isCoursebook
+        ? selectedLesson.coursebookSolutionPages
+        : selectedLesson.workbookSolutionPages;
+      const index = isCoursebook ? pageIndexes.coursebookSolutions : pageIndexes.workbookSolutions;
+
+      return {
+        area: isCoursebook ? "Kursbuch-Lösungen" : "Arbeitsbuch-Lösungen",
+        pageNumber: index + 1,
+        pageCount: pageCount(range),
+        pdfPageNumber: range.firstPage + index
+      };
+    }
+
+    return undefined;
+  }, [activeSection, pageIndexes, selectedLesson, solutionArea]);
+
+  const learningContext = useMemo<LearningContext>(() => ({
+    courseId: selectedCourse.id,
+    courseTitle: selectedCourse.title,
+    level: selectedCourse.level,
+    lessonNumber: selectedLesson.number,
+    lessonTitle: selectedLesson.title,
+    section: activeSection,
+    page: pageContext
+  }), [activeSection, pageContext, selectedCourse, selectedLesson]);
+
+  useEffect(() => {
+    if (!interactionService) {
+      setContextSyncState("connecting");
       return;
     }
 
-    void sendToTeacher(
-      "Bitte korrigiere meine Antwort zu Aufgabe 1 und erkläre meinen Fehler, falls einer vorliegt: " + answer
-    );
-  }, [exerciseAnswer, sendToTeacher]);
+    let cancelled = false;
+    setContextSyncState("syncing");
 
-  const renderSection = () => {
+    const timeoutId = window.setTimeout(() => {
+      interactionService.synchronizeContext(learningContext)
+        .then(() => {
+          if (!cancelled) {
+            setContextSyncState("synced");
+          }
+        })
+        .catch((syncError: unknown) => {
+          console.error("Could not synchronize the Maestro learning context", syncError);
+          if (!cancelled) {
+            setContextSyncState("error");
+          }
+        });
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeoutId);
+    };
+  }, [interactionService, learningContext]);
+
+  const resetPagePositions = useCallback(() => {
+    setPageIndexes({ ...INITIAL_PAGE_INDEXES });
+    setSolutionArea("coursebook");
+  }, []);
+
+  const handleCourseChange = useCallback((courseId: string) => {
+    setSelectedCourseId(courseId);
+    setSelectedLessonNumber(1);
+    resetPagePositions();
+    setStatus("");
+  }, [resetPagePositions]);
+
+  const handleLessonChange = useCallback((lessonNumber: number) => {
+    setSelectedLessonNumber(lessonNumber);
+    resetPagePositions();
+    setStatus("");
+  }, [resetPagePositions]);
+
+  const handlePageChange = useCallback((
+    key: PageIndexKey,
+    nextPageIndex: number,
+    range: { firstPage: number; lastPage: number }
+  ) => {
+    const maximumIndex = pageCount(range) - 1;
+    const safeIndex = Math.min(Math.max(nextPageIndex, 0), maximumIndex);
+
+    setPageIndexes(current => ({
+      ...current,
+      [key]: safeIndex
+    }));
+  }, []);
+
+  const handleStartLesson = useCallback(async () => {
+    if (!interactionService) {
+      setStatus("Die Verbindung zu ChatGPT wird noch hergestellt.");
+      return;
+    }
+
+    try {
+      setStatus("");
+      await interactionService.startLesson(learningContext);
+      setStatus("Der Unterricht wurde an ChatGPT übergeben. Du kannst auch direkt im Chat schreiben.");
+    } catch (startError) {
+      console.error("Could not start the Maestro lesson", startError);
+      setStatus("Der Unterricht konnte nicht gestartet werden.");
+    }
+  }, [interactionService, learningContext]);
+
+  const renderActiveSection = () => {
     switch (activeSection) {
       case "coursebook":
-        return <PlaceholderPanel title="Kursbuch" description="Hier wird später die ausgewählte Seite aus dem digitalen Kursbuch angezeigt." />;
-      case "workbook":
-        return <PlaceholderPanel title="Arbeitsbuch" description="Hier erscheinen später die Aufgaben und Seiten aus dem Arbeitsbuch." />;
-      case "audio":
-        return <AudioPanel onPlay={() => setStatus("Die echte Hueber-Audiowiedergabe wird in einer späteren Ausbaustufe angebunden.")} />;
-      case "exercises":
         return (
-          <ExercisePanel
-            answer={exerciseAnswer}
-            onAnswerChange={setExerciseAnswer}
-            onSubmit={askForCorrection}
+          <PageWorkspace
+            title="Kursbuch"
+            range={selectedLesson.coursebookPages}
+            pageIndex={pageIndexes.coursebook}
+            onPageChange={(pageIndex) => handlePageChange(
+              "coursebook",
+              pageIndex,
+              selectedLesson.coursebookPages
+            )}
+            emptyTitle="Kursbuchseite noch nicht geladen"
+            emptyDescription="Die ausgewählte Seite wird hier mit dem Originaltext, dem PDF-Layout und den erkannten Aufgaben angezeigt, sobald der Learning Service angebunden ist."
           />
         );
+
+      case "workbook":
+        return (
+          <PageWorkspace
+            title="Arbeitsbuch"
+            range={selectedLesson.workbookPages}
+            pageIndex={pageIndexes.workbook}
+            onPageChange={(pageIndex) => handlePageChange(
+              "workbook",
+              pageIndex,
+              selectedLesson.workbookPages
+            )}
+            emptyTitle="Arbeitsbuchseite noch nicht geladen"
+            emptyDescription="Hier erscheinen später die Originalaufgaben mit interaktiven Antwortfeldern und Stifteingabe."
+          />
+        );
+
+      case "audio":
+        return (
+          <EmptyWorkspace
+            icon="♫"
+            title="Audios dieser Lektion"
+            description="Die Hueber-Audios gehören zur ausgewählten Lektion und werden unabhängig von der aktuellen Buchseite gesammelt angezeigt."
+            detail="Die AudioTrack-Daten enthalten bereits Titel, PDF-Seitenbezug und Medienreferenz."
+          />
+        );
+
+      case "exercises":
+        return (
+          <EmptyWorkspace
+            icon="✎"
+            title="Übungen dieser Lektion"
+            description="Die erkannten Übungen aus Kursbuch und Arbeitsbuch werden hier zusammengeführt. Antworten und handschriftliche Eingaben erhalten eine eigene Speicherung."
+            detail="Noch nicht bestätigte Übungskandidaten bleiben als prüfbedürftig gekennzeichnet."
+          />
+        );
+
+      case "solutions":
+        return (
+          <SolutionsWorkspace
+            lesson={selectedLesson}
+            selectedArea={solutionArea}
+            pageIndexes={{
+              coursebook: pageIndexes.coursebookSolutions,
+              workbook: pageIndexes.workbookSolutions
+            }}
+            onAreaChange={setSolutionArea}
+            onPageChange={(area, pageIndex) => handlePageChange(
+              area === "coursebook" ? "coursebookSolutions" : "workbookSolutions",
+              pageIndex,
+              area === "coursebook"
+                ? selectedLesson.coursebookSolutionPages
+                : selectedLesson.workbookSolutionPages
+            )}
+          />
+        );
+
       case "grammar":
-        return <GrammarPanel />;
+        return (
+          <EmptyWorkspace
+            icon="Aa"
+            title="Grammatik"
+            description="Hier entsteht dein persönliches Grammatik-Nachschlagewerk mit Erklärungen, Beispielen und Übungen passend zur aktuellen Lektion."
+          />
+        );
+
       case "overview":
       default:
-        return <OverviewPanel />;
+        return (
+          <OverviewWorkspace
+            lessonTitle={selectedLesson.title}
+            lessonNumber={selectedLesson.number}
+            coursebookPageCount={pageCount(selectedLesson.coursebookPages)}
+            workbookPageCount={pageCount(selectedLesson.workbookPages)}
+            coursebookSolutionPageCount={pageCount(selectedLesson.coursebookSolutionPages)}
+            workbookSolutionPageCount={pageCount(selectedLesson.workbookSolutionPages)}
+            onSelectSection={setActiveSection}
+          />
+        );
     }
   };
 
@@ -124,83 +298,71 @@ function MaestroApp() {
     <main className="app-shell">
       <header className="app-header">
         <div className="brand">
-          <div className="brand-mark">M</div>
-          <div>
+          <div className="brand-mark" aria-hidden="true">M</div>
+          <div className="brand-copy">
             <p className="eyebrow">PERSONAL AI LANGUAGE TUTOR</p>
             <h1>Maestro</h1>
           </div>
         </div>
-        <div className="level-chip">
-          <span className="level-dot" />
-          ESPAÑOL · A1
+
+        <div className="header-controls">
+          <div className="context-field course-field">
+            <label htmlFor="course-select">BUCH</label>
+            <select
+              id="course-select"
+              value={selectedCourse.id}
+              onChange={(event) => handleCourseChange(event.target.value)}
+            >
+              {INITIAL_COURSE_CATALOG.map(course => (
+                <option key={course.id} value={course.id}>{course.title}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="context-field lesson-field">
+            <label htmlFor="lesson-select">LEKTION</label>
+            <select
+              id="lesson-select"
+              value={selectedLesson.number}
+              onChange={(event) => handleLessonChange(Number(event.target.value))}
+            >
+              {selectedCourse.lessons.map(lesson => (
+                <option key={lesson.number} value={lesson.number}>
+                  Unidad {lesson.number} · {lesson.title}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <span className="level-chip">
+            <span className="level-dot" />
+            ESPAÑOL · {selectedCourse.level}
+          </span>
+
+          <button
+            className="primary-button"
+            type="button"
+            onClick={() => void handleStartLesson()}
+            disabled={!app}
+          >
+            Unterricht starten <span aria-hidden="true">↗</span>
+          </button>
         </div>
       </header>
 
-      <section className="welcome-panel">
-        <div className="welcome-copy">
-          <p className="eyebrow">HOLA, ¡BIENVENIDO!</p>
-          <h2>Dein Spanischunterricht.<br />Direkt im Chat.</h2>
-          <p>
-            Wähle eine Lektion und entscheide, womit du dich beschäftigen möchtest.
-            ChatGPT begleitet dich als persönlicher Spanischlehrer.
-          </p>
-        </div>
-        <div className="welcome-art" aria-hidden="true">
-          <span className="welcome-sun" />
-          <span className="welcome-exclamation">¡</span>
-          <span className="welcome-hola">Hola</span>
-        </div>
-      </section>
-
-      <section className="lesson-toolbar">
-        <div className="selection-group">
-          <label htmlFor="lesson-select">Aktuelle Lektion</label>
-          <select
-            id="lesson-select"
-            value={selectedLesson}
-            onChange={(event) => {
-              setSelectedLesson(Number(event.target.value));
-              setSelectedPage(1);
-              setStatus("");
-            }}
-          >
-            {Array.from({ length: 7 }, (_, index) => index + 1).map((lesson) => (
-              <option key={lesson} value={lesson}>Lektion {lesson}</option>
-            ))}
-          </select>
-          <span className="course-caption">Spanisch A1 · Demokurs</span>
-        </div>
-
-        <div className="selection-group page-selection">
-          <label htmlFor="page-select">Seite</label>
-          <select
-            id="page-select"
-            value={selectedPage}
-            onChange={(event) => setSelectedPage(Number(event.target.value))}
-          >
-            {[1, 2, 3, 4].map((page) => (
-              <option key={page} value={page}>{page}</option>
-            ))}
-          </select>
-        </div>
-
-        <button className="primary-button" onClick={startLesson}>
-          Mit ChatGPT üben <span aria-hidden="true">↗</span>
-        </button>
-      </section>
-
       <nav className="section-navigation" aria-label="Lernbereiche">
-        {sections.map((section) => (
+        {SECTION_TABS.map(tab => (
           <button
-            key={section}
-            className={activeSection === section ? "section-tab active" : "section-tab"}
+            key={tab.id}
+            type="button"
+            className={activeSection === tab.id ? "section-tab active" : "section-tab"}
             onClick={() => {
-              setActiveSection(section);
+              setActiveSection(tab.id);
               setStatus("");
             }}
-            aria-pressed={activeSection === section}
+            aria-pressed={activeSection === tab.id}
           >
-            {sectionLabels[section]}
+            {tab.label}
           </button>
         ))}
       </nav>
@@ -208,135 +370,95 @@ function MaestroApp() {
       <section className="workspace">
         <div className="workspace-heading">
           <div>
-            <p className="eyebrow">LEKTION {selectedLesson} · SEITE {selectedPage}</p>
-            <h3>{sectionLabels[activeSection]}</h3>
+            <p className="eyebrow">UNIDAD {selectedLesson.number} · {selectedLesson.title}</p>
+            <h2>{SECTION_LABELS[activeSection]}</h2>
           </div>
-          <span className="demo-label">DEMO-INHALT</span>
+          <div className={"connection-state " + (isConnected ? "connected" : "connecting")}>
+            <span className="connection-dot" />
+            {contextSyncState === "synced"
+              ? "Lernkontext synchronisiert"
+              : contextSyncState === "error"
+                ? "Kontext-Synchronisierung fehlgeschlagen"
+                : contextSyncState === "syncing"
+                  ? "Synchronisiere Lernkontext"
+                  : "Verbinde mit ChatGPT"}
+          </div>
         </div>
-        {renderSection()}
+
+        {renderActiveSection()}
+
+        {status && <div className="status-message" role="status">{status}</div>}
+        {error && (
+          <div className="connection-message" role="alert">
+            Die Verbindung zur Chat-Oberfläche konnte nicht hergestellt werden: {error.message}
+          </div>
+        )}
       </section>
-
-      <footer className="app-footer">
-        <span>Maestro stellt Lernmaterial und Werkzeuge bereit.</span>
-        <strong>ChatGPT übernimmt den Unterricht.</strong>
-      </footer>
-
-      {status && <div className="status-message" role="status">{status}</div>}
-      {error && (
-        <div className="connection-message" role="alert">
-          Die Verbindung zur Chat-Oberfläche konnte nicht hergestellt werden: {error.message}
-        </div>
-      )}
     </main>
   );
 }
 
-function OverviewPanel() {
-  return (
-    <div className="overview-grid">
-      <article className="feature-card feature-card-wide">
-        <div className="feature-icon">📖</div>
-        <div>
-          <p className="card-kicker">DEIN LERNSTAND</p>
-          <h4>Bereit für die nächste Lektion?</h4>
-          <p>Nutze die Lernbereiche, um Inhalte anzusehen, Hörübungen zu starten oder dich von ChatGPT abfragen zu lassen.</p>
-        </div>
-      </article>
-      <article className="feature-card">
-        <div className="feature-icon">🎧</div>
-        <h4>Hören</h4>
-        <p>Audios und Hörverständnisübungen werden hier gesammelt.</p>
-      </article>
-      <article className="feature-card">
-        <div className="feature-icon">✍️</div>
-        <h4>Üben</h4>
-        <p>Bearbeite Aufgaben und lass deine Antworten korrigieren.</p>
-      </article>
-      <article className="feature-card">
-        <div className="feature-icon">💬</div>
-        <h4>Fragen stellen</h4>
-        <p>ChatGPT erklärt Grammatik und hilft dir bei Unsicherheiten.</p>
-      </article>
-    </div>
-  );
+interface OverviewWorkspaceProps {
+  lessonTitle: string;
+  lessonNumber: number;
+  coursebookPageCount: number;
+  workbookPageCount: number;
+  coursebookSolutionPageCount: number;
+  workbookSolutionPageCount: number;
+  onSelectSection: (section: LearningSection) => void;
 }
 
-function PlaceholderPanel({ title, description }: { title: string; description: string }) {
+function OverviewWorkspace({
+  lessonTitle,
+  lessonNumber,
+  coursebookPageCount,
+  workbookPageCount,
+  coursebookSolutionPageCount,
+  workbookSolutionPageCount,
+  onSelectSection
+}: OverviewWorkspaceProps) {
   return (
-    <div className="placeholder-panel">
-      <div className="placeholder-icon">📚</div>
-      <div>
-        <h4>{title} wird vorbereitet</h4>
-        <p>{description}</p>
-        <span className="coming-soon">KURSANBINDUNG FOLGT</span>
+    <div className="overview-workspace">
+      <div className="lesson-summary">
+        <span className="summary-number">UNIDAD {lessonNumber}</span>
+        <h3>{lessonTitle}</h3>
+        <p>Wähle einen Lernbereich. Deine Position im Kursbuch und Arbeitsbuch bleibt beim Wechsel erhalten.</p>
       </div>
-    </div>
-  );
-}
 
-function AudioPanel({ onPlay }: { onPlay: () => void }) {
-  return (
-    <div className="audio-list">
-      {["Audio 1.1 · Diálogo", "Audio 1.2 · Vocabulario", "Audio 1.3 · Comprensión"].map((track) => (
-        <div className="audio-track" key={track}>
-          <div className="audio-track-icon">♫</div>
-          <div className="audio-track-title">
-            <strong>{track}</strong>
-            <span>Demonstrations-Track · noch nicht angebunden</span>
-          </div>
-          <button className="secondary-button" onClick={onPlay}>Vorschau</button>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function ExercisePanel({
-  answer,
-  onAnswerChange,
-  onSubmit
-}: {
-  answer: string;
-  onAnswerChange: (value: string) => void;
-  onSubmit: () => void;
-}) {
-  return (
-    <div className="exercise-card">
-      <p className="card-kicker">KURZE A1-ÜBUNG</p>
-      <h4>Ergänze den Satz:</h4>
-      <p className="exercise-sentence">Yo <span className="blank-space">_____</span> de Alemania.</p>
-      <label htmlFor="exercise-answer">Deine Antwort</label>
-      <input
-        id="exercise-answer"
-        value={answer}
-        onChange={(event) => onAnswerChange(event.target.value)}
-        placeholder="Schreibe das passende Wort ..."
-      />
-      <button className="primary-button" onClick={onSubmit}>
-        Von ChatGPT korrigieren lassen <span aria-hidden="true">↗</span>
-      </button>
-      <p className="helper-text">Deine Antwort und der aktuelle Lernkontext werden an ChatGPT übergeben.</p>
-    </div>
-  );
-}
-
-function GrammarPanel() {
-  const topics = [
-    { title: "ser und estar", description: "Unterschied zwischen Eigenschaften und Zuständen." },
-    { title: "hay", description: "Etwas existiert oder ist vorhanden." },
-    { title: "ir + a + Infinitiv", description: "Über Pläne und die nahe Zukunft sprechen." },
-    { title: "muy und mucho", description: "Adjektive verstärken oder Mengen ausdrücken." }
-  ];
-
-  return (
-    <div className="grammar-grid">
-      {topics.map((topic) => (
-        <article className="grammar-card" key={topic.title}>
-          <span className="grammar-symbol">A1</span>
-          <h4>{topic.title}</h4>
-          <p>{topic.description}</p>
-        </article>
-      ))}
+      <div className="overview-grid">
+        <button className="overview-card" type="button" onClick={() => onSelectSection("coursebook")}>
+          <span className="overview-card-icon">▤</span>
+          <span className="overview-card-title">Kursbuch</span>
+          <span className="overview-card-detail">{coursebookPageCount} Seiten in dieser Lektion</span>
+        </button>
+        <button className="overview-card" type="button" onClick={() => onSelectSection("workbook")}>
+          <span className="overview-card-icon">✎</span>
+          <span className="overview-card-title">Arbeitsbuch</span>
+          <span className="overview-card-detail">{workbookPageCount} Seiten in dieser Lektion</span>
+        </button>
+        <button className="overview-card" type="button" onClick={() => onSelectSection("audio")}>
+          <span className="overview-card-icon">♫</span>
+          <span className="overview-card-title">Audio</span>
+          <span className="overview-card-detail">Hörmaterial der Lektion</span>
+        </button>
+        <button className="overview-card" type="button" onClick={() => onSelectSection("exercises")}>
+          <span className="overview-card-icon">✓</span>
+          <span className="overview-card-title">Übungen</span>
+          <span className="overview-card-detail">Aufgaben und deine Antworten</span>
+        </button>
+        <button className="overview-card" type="button" onClick={() => onSelectSection("solutions")}>
+          <span className="overview-card-icon">☷</span>
+          <span className="overview-card-title">Lösungen</span>
+          <span className="overview-card-detail">
+            {coursebookSolutionPageCount + workbookSolutionPageCount} Lösungsseiten
+          </span>
+        </button>
+        <button className="overview-card" type="button" onClick={() => onSelectSection("grammar")}>
+          <span className="overview-card-icon">Aa</span>
+          <span className="overview-card-title">Grammatik</span>
+          <span className="overview-card-detail">Erklärungen und Nachschlagewerk</span>
+        </button>
+      </div>
     </div>
   );
 }
