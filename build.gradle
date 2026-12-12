@@ -44,13 +44,14 @@ tasks.register('buildFrontend', Exec) {
             new File(frontendDirectory, 'vite.config.ts'),
             new File(frontendDirectory, 'mcp-app.html')
     )
-    outputs.file(new File(frontendDirectory, 'dist/maestro-app.html'))
+    outputs.file(new File(frontendDirectory, 'dist/mcp-app.html'))
 }
 
 tasks.named('processResources') {
     dependsOn tasks.named('buildFrontend')
     from(new File(frontendDirectory, 'dist')) {
-        include 'maestro-app.html'
+        include 'mcp-app.html'
+        rename 'mcp-app.html', 'maestro-app.html'
         into 'app'
     }
 }
