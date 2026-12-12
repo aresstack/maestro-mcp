@@ -13,9 +13,6 @@ java {
     }
 }
 
-repositories {
-    mavenCentral()
-}
 
 dependencies {
     implementation platform('org.springframework.ai:spring-ai-bom:2.1.0')
