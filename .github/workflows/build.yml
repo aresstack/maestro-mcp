@@ -4,13 +4,17 @@ on:
   push:
     branches:
       - main
+      - "feature/**"
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: maestro-mcp-snapshot
+  group: maestro-mcp-\${{ github.workflow }}-\${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
