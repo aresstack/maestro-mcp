@@ -297,44 +297,34 @@ function MaestroApp() {
   return (
     <main className="app-shell">
       <header className="app-header">
-        <div className="brand">
-          <div className="brand-mark" aria-hidden="true">M</div>
-          <div className="brand-copy">
-            <p className="eyebrow">PERSONAL AI LANGUAGE TUTOR</p>
-            <h1>Maestro</h1>
-          </div>
-        </div>
-
         <div className="header-controls">
-          <div className="context-field course-field">
-            <label htmlFor="course-select">BUCH</label>
-            <select
-              id="course-select"
-              value={selectedCourse.id}
-              onChange={(event) => handleCourseChange(event.target.value)}
-            >
-              {INITIAL_COURSE_CATALOG.map(course => (
-                <option key={course.id} value={course.id}>{course.title}</option>
-              ))}
-            </select>
-          </div>
+          <select
+            id="course-select"
+            className="header-select course-select"
+            aria-label="Buch auswählen"
+            value={selectedCourse.id}
+            onChange={(event) => handleCourseChange(event.target.value)}
+          >
+            {INITIAL_COURSE_CATALOG.map(course => (
+              <option key={course.id} value={course.id}>{course.title}</option>
+            ))}
+          </select>
 
-          <div className="context-field lesson-field">
-            <label htmlFor="lesson-select">LEKTION</label>
-            <select
-              id="lesson-select"
-              value={selectedLesson.number}
-              onChange={(event) => handleLessonChange(Number(event.target.value))}
-            >
-              {selectedCourse.lessons.map(lesson => (
-                <option key={lesson.number} value={lesson.number}>
-                  Unidad {lesson.number} · {lesson.title}
-                </option>
-              ))}
-            </select>
-          </div>
+          <select
+            id="lesson-select"
+            className="header-select lesson-select"
+            aria-label="Lektion auswählen"
+            value={selectedLesson.number}
+            onChange={(event) => handleLessonChange(Number(event.target.value))}
+          >
+            {selectedCourse.lessons.map(lesson => (
+              <option key={lesson.number} value={lesson.number}>
+                Lektion {lesson.number} · {lesson.title}
+              </option>
+            ))}
+          </select>
 
-          <span className="level-chip">
+          <span className="level-chip" aria-label={`Spanisch ${selectedCourse.level}`}>
             <span className="level-dot" />
             ESPAÑOL · {selectedCourse.level}
           </span>
