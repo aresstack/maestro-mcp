@@ -7,7 +7,8 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "tsc --noEmit && vite build"
+    "test": "node --test src/components/courseSelectorLabel.test.mjs",
+    "build": "npm test && tsc --noEmit && vite build"
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "2.1.0",

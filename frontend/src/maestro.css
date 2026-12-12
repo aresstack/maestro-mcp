@@ -141,22 +141,6 @@ button:disabled {
   width: min(310px, 32vw);
 }
 
-.level-chip {
-  display: inline-flex;
-  min-height: 36px;
-  align-items: center;
-  gap: 7px;
-  border: 1px solid var(--maestro-border);
-  border-radius: 999px;
-  padding: 0 11px;
-  color: var(--maestro-muted);
-  font-size: 9px;
-  font-weight: 750;
-  letter-spacing: 0.08em;
-  white-space: nowrap;
-}
-
-.level-dot,
 .connection-dot {
   width: 7px;
   height: 7px;
@@ -537,9 +521,6 @@ button:disabled {
     width: 100%;
   }
 
-  .level-chip {
-    min-height: 34px;
-  }
 
   .header-controls .primary-button {
     flex: 1;
@@ -610,8 +591,34 @@ button:disabled {
   font-size: 12px;
 }
 
+.course-selector {
+  position: relative;
+  display: inline-flex;
+  width: 88px;
+  min-width: 88px;
+  flex: 0 0 88px;
+}
+
 .course-select {
-  width: clamp(150px, 24vw, 250px);
+  width: 88px;
+  min-width: 88px;
+  color: transparent;
+}
+
+.course-select option {
+  color: var(--maestro-text);
+}
+
+.course-selector-display {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 6px 30px 6px 10px;
+  color: var(--maestro-text);
+  font-size: 12px;
+  pointer-events: none;
+  white-space: nowrap;
 }
 
 .lesson-select {
