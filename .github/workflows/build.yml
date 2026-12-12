@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - "feature/**"
+      - "fix/**"
   pull_request:
     branches:
       - main
@@ -14,7 +15,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: maestro-mcp-\${{ github.workflow }}-\${{ github.ref }}
+  group: maestro-mcp-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -40,6 +41,19 @@ jobs:
       - name: Build and test
         run: ./gradlew --no-daemon clean build
 
+      - name: Verify the executable JAR contains the current MCP App
+        run: |
+          test -f build/libs/maestro-mcp-0.2.0-SNAPSHOT.jar
+          jar tf build/libs/maestro-mcp-0.2.0-SNAPSHOT.jar | grep -Fx 'BOOT-INF/classes/app/maestro-app.html'
+
+      - name: Upload executable JAR for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: maestro-mcp-0.2.0-SNAPSHOT
+          path: build/libs/maestro-mcp-0.2.0-SNAPSHOT.jar
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Publish rolling snapshot
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
@@ -49,4 +63,4 @@ jobs:
           prerelease: true
           make_latest: false
           overwrite_files: true
-          files: build/libs/maestro-mcp-*.jar
+          files: build/libs/maestro-mcp-0.2.0-SNAPSHOT.jar
