@@ -28,7 +28,7 @@ public class MaestroApp {
     @McpResource(
             uri = RESOURCE_URI,
             name = "Maestro Lernoberfläche",
-            description = "Interactive Spanish learning workspace for the current lesson.",
+            description = "Interactive Spanish learning workspace with coursebook, workbook, audio, exercises and answer keys.",
             mimeType = "text/html;profile=mcp-app",
             metaProvider = MaestroResourceMetaProvider.class
     )
@@ -41,10 +41,10 @@ public class MaestroApp {
     @McpTool(
             name = "open_maestro",
             title = "Maestro öffnen",
-            description = "Open the interactive Spanish learning workspace. Use it when the learner wants to select a course, lesson, book section, audio activity, exercise or grammar topic.",
+            description = "Open the interactive Spanish learning workspace. Use it when the learner wants to study a course, lesson, coursebook page, workbook exercise, audio track, answer key or grammar topic. The app synchronizes its current learning position with the chat, so the learner may also ask questions or request answer checks directly in the conversation.",
             metaProvider = MaestroToolMetaProvider.class
     )
     public String openMaestro() {
-        return "Maestro ist geöffnet. Der Lernende kann eine Lektion und einen Lernbereich auswählen. Übernimm anschließend die Rolle des Spanischlehrers.";
+        return "Maestro ist geöffnet. Der Lernende kann Kurs, Lektion und Lernbereich auswählen. Berücksichtige bei jeder anschließenden Unterhaltung den von der App übermittelten aktuellen Lernkontext und übernimm die Rolle des Spanischlehrers.";
     }
 }
