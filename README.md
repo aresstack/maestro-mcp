@@ -16,6 +16,8 @@ The initial course catalog mirrors the verified metadata in the maestro-content 
 
 ## Architecture
 
+The MCP App uses the versioned resource URI `ui://maestro/home-v2` so a host cannot accidentally reuse the previously published UI bundle. The launch tool is named `open_maestro_v2` to force a fresh tool definition when the MCP connection is refreshed.
+
 The MCP App is divided into three responsibilities:
 
 | Component | Responsibility |
@@ -81,11 +83,11 @@ Linux:
 
 The build installs the frontend dependencies, bundles the MCP App, runs tests and creates:
 
-    build/libs/maestro-mcp-0.1.0-SNAPSHOT.jar
+    build/libs/maestro-mcp-0.2.0-SNAPSHOT.jar
 
 Run locally:
 
-    java -jar build/libs/maestro-mcp-0.1.0-SNAPSHOT.jar
+    java -jar build/libs/maestro-mcp-0.2.0-SNAPSHOT.jar
 
 Default local port: 8086.
 
@@ -105,7 +107,7 @@ Security notice: The initial MCP endpoint has no backend authentication yet. Do 
 
 ## MCP App structure
 
-The MCP tool open_maestro references the UI resource ui://maestro/home through _meta.ui.resourceUri. The resource uses the MCP Apps MIME type text/html;profile=mcp-app.
+The MCP tool open_maestro_v2 references the UI resource ui://maestro/home-v2 through _meta.ui.resourceUri. The resource uses the MCP Apps MIME type text/html;profile=mcp-app.
 
 ## CI
 
