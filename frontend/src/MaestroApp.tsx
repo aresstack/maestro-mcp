@@ -2,6 +2,7 @@ import { useApp } from "@modelcontextprotocol/ext-apps/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MaestroInteractionService } from "./application/MaestroInteractionService";
 import { EmptyWorkspace } from "./components/EmptyWorkspace";
+import { getCompactCourseSelectorLabel } from "./components/courseSelectorLabel.js";
 import { PageWorkspace } from "./components/PageWorkspace";
 import { SolutionsWorkspace } from "./components/SolutionsWorkspace";
 import { INITIAL_COURSE_CATALOG } from "./data/initialCourseCatalog";
@@ -298,17 +299,22 @@ function MaestroApp() {
     <main className="app-shell">
       <header className="app-header">
         <div className="header-controls">
-          <select
-            id="course-select"
-            className="header-select course-select"
-            aria-label="Buch auswählen"
-            value={selectedCourse.id}
-            onChange={(event) => handleCourseChange(event.target.value)}
-          >
-            {INITIAL_COURSE_CATALOG.map(course => (
-              <option key={course.id} value={course.id}>{course.title}</option>
-            ))}
-          </select>
+          <div className="course-selector">
+            <select
+              id="course-select"
+              className="header-select course-select"
+              aria-label="Buch auswählen"
+              value={selectedCourse.id}
+              onChange={(event) => handleCourseChange(event.target.value)}
+            >
+              {INITIAL_COURSE_CATALOG.map(course => (
+                <option key={course.id} value={course.id}>{course.title}</option>
+              ))}
+            </select>
+            <span className="course-selector-display" aria-hidden="true">
+              {getCompactCourseSelectorLabel(selectedCourse.level)}
+            </span>
+          </div>
 
           <select
             id="lesson-select"
@@ -323,11 +329,6 @@ function MaestroApp() {
               </option>
             ))}
           </select>
-
-          <span className="level-chip" aria-label={`Spanisch ${selectedCourse.level}`}>
-            <span className="level-dot" />
-            ESPAÑOL · {selectedCourse.level}
-          </span>
 
           <button
             className="primary-button"
