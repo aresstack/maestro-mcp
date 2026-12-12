@@ -625,11 +625,6 @@ button:disabled {
   width: clamp(175px, 30vw, 310px);
 }
 
-.level-chip {
-  min-height: 34px;
-  padding: 0 10px;
-}
-
 .header-controls .primary-button {
   min-height: 36px;
   padding: 8px 12px;
