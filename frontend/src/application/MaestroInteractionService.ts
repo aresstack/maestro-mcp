@@ -1,6 +1,6 @@
 import type { LearningContext } from "../domain/maestro";
 import { SECTION_LABELS } from "../domain/maestro";
-import { McpHostGateway } from "../infrastructure/McpHostGateway";
+import type { McpHostGateway } from "../infrastructure/McpHostGateway";
 
 /**
  * Coordinate context synchronization and explicit teaching requests with ChatGPT.
