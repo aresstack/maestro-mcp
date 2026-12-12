@@ -1,0 +1,72 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.1.1'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'com.aresstack'
+version = '0.1.0-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation platform('org.springframework.ai:spring-ai-bom:2.1.0')
+    implementation 'org.springframework.ai:spring-ai-starter-mcp-server-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+}
+
+def frontendDirectory = file("$projectDir/frontend")
+def npmCommand = System.getProperty('os.name').toLowerCase().contains('windows')
+        ? ['cmd', '/c', 'npm']
+        : ['npm']
+
+tasks.register('npmInstall', Exec) {
+    workingDir frontendDirectory
+    commandLine(*(npmCommand + ['install', '--no-audit', '--no-fund']))
+    inputs.file(new File(frontendDirectory, 'package.json'))
+    outputs.dir(new File(frontendDirectory, 'node_modules'))
+}
+
+tasks.register('buildFrontend', Exec) {
+    dependsOn tasks.named('npmInstall')
+    workingDir frontendDirectory
+    commandLine(*(npmCommand + ['run', 'build']))
+    inputs.dir(new File(frontendDirectory, 'src'))
+    inputs.files(
+            new File(frontendDirectory, 'package.json'),
+            new File(frontendDirectory, 'tsconfig.json'),
+            new File(frontendDirectory, 'vite.config.ts'),
+            new File(frontendDirectory, 'mcp-app.html')
+    )
+    outputs.file(new File(frontendDirectory, 'dist/maestro-app.html'))
+}
+
+tasks.named('processResources') {
+    dependsOn tasks.named('buildFrontend')
+    from(new File(frontendDirectory, 'dist')) {
+        include 'maestro-app.html'
+        into 'app'
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-parameters']
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+}
+
+tasks.named('bootJar') {
+    archiveBaseName = 'maestro-mcp'
+}

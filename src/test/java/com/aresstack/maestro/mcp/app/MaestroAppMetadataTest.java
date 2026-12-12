@@ -1,0 +1,32 @@
+package com.aresstack.maestro.mcp.app;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Verify the MCP tool and UI resource are linked through the standard metadata.
+ */
+class MaestroAppMetadataTest {
+
+    @Test
+    void linksLaunchToolToMaestroUiResource() {
+        Map<String, Object> metadata = new MaestroToolMetaProvider().getMeta();
+        Map<?, ?> uiMetadata = (Map<?, ?>) metadata.get("ui");
+
+        assertEquals(MaestroApp.RESOURCE_URI, uiMetadata.get("resourceUri"));
+        assertTrue(((List<?>) uiMetadata.get("visibility")).contains("model"));
+    }
+
+    @Test
+    void requestsVisibleAppBorder() {
+        Map<String, Object> metadata = new MaestroResourceMetaProvider().getMeta();
+        Map<?, ?> uiMetadata = (Map<?, ?>) metadata.get("ui");
+
+        assertEquals(Boolean.TRUE, uiMetadata.get("prefersBorder"));
+    }
+}
