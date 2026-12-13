@@ -90,7 +90,7 @@ Audio metadata is available through the shared core. Audio playback in the React
 | `maestro_save_exercise_answer` | Persist learner responses |
 | `maestro_search_lesson_content` | Search indexed lesson content and return original PDF locations |
 
-The UI resource is `ui://maestro/home-v4`, referenced by the MCP launch tool `open_maestro_v4`.
+The UI resource is `ui://maestro/home-v5`, referenced by the MCP launch tool `open_maestro_v5`.
 
 ## Security and service configuration
 

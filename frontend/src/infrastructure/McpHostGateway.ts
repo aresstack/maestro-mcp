@@ -20,19 +20,33 @@ export class McpHostGateway {
       name,
       arguments: argumentsMap
     });
-    const responseText = result.content
+    const texts = result.content
       .filter((item) => item.type === "text")
       .map((item) => ("text" in item ? item.text : ""))
-      .join("\n");
+      .filter((text) => text.trim().length > 0);
 
     if (result.isError) {
-      throw new Error(responseText || "The Maestro backend request failed.");
-    }
-    if (!responseText.trim()) {
-      throw new Error("The Maestro backend returned no data.");
+      throw new Error(texts.join("\n") || "Das Maestro-Backend hat einen Fehler gemeldet.");
     }
 
-    return JSON.parse(responseText) as T;
+    // ChatGPT kann der Antwort eigene Textteile hinzufügen. Deshalb wird jeder Teil einzeln gelesen und der
+    // erste verwendet, der gültiges JSON enthält, statt alle Teile zu einem Text zusammenzuhängen.
+    for (const text of texts) {
+      try {
+        return JSON.parse(text) as T;
+      } catch {
+        // Kein JSON, nächsten Textteil versuchen.
+      }
+    }
+    const structured = (result as { structuredContent?: unknown }).structuredContent;
+    if (structured !== undefined && structured !== null) {
+      return structured as T;
+    }
+    if (texts.length === 0) {
+      throw new Error("Das Maestro-Backend hat keine Daten geliefert.");
+    }
+    throw new Error("Die Antwort des Maestro-Backends enthält kein lesbares JSON: "
+      + texts.map((text) => text.slice(0, 120)).join(" | "));
   }
 
   public async updateModelContext(context: string): Promise<void> {
