@@ -60,6 +60,8 @@ export interface AnswerField {
   id: string;
   partMarker: string;
   context: string;
+  /** BLANK: Schreiblinie; CHOICE: Ankreuzfeld, die Antwort „x“ heißt angekreuzt. */
+  kind?: "BLANK" | "CHOICE";
   bounds: Bounds;
   hidden: boolean;
   response: string;

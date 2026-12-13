@@ -328,6 +328,32 @@ export function BookPageView({
             field.partMarker ? "Teil " + field.partMarker : "",
             evaluation?.hint ?? ""
           ].filter(Boolean).join(" – ");
+          if (field.kind === "CHOICE") {
+            const checked = field.response.trim().length > 0;
+            return (
+              <button
+                key={exercise.id + "#" + field.id}
+                type="button"
+                role="checkbox"
+                aria-checked={checked}
+                className={"mx-choice mx-choice--" + (evaluation ? evaluation.verdict.toLowerCase() : checked ? "checked" : "empty")
+                  + (exercise.id === selectedExerciseId ? " mx-choice--selected" : "")}
+                style={box(field.bounds)}
+                title={[field.context ? "Ankreuzen: " + field.context : "Ankreuzen", tooltip].filter(Boolean).join(" – ")}
+                aria-label={"Aufgabe " + exercise.number + ", " + (field.context || field.id)}
+                onClick={() => {
+                  onSelectExercise(exercise.id);
+                  onAnswerChange(exercise, field.id, checked ? "" : "x");
+                }}
+              >
+                {checked && (
+                  <svg viewBox="0 0 10 10" aria-hidden="true">
+                    <path d="M2 2L8 8M8 2L2 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                  </svg>
+                )}
+              </button>
+            );
+          }
           return (
             <input
               key={exercise.id + "#" + field.id}

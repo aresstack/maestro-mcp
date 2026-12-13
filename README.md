@@ -107,7 +107,7 @@ im Vollbild ist sie dauerhaft sichtbar, im Chat legt sie sich über die Seite. D
 Unterrichtswünsche (Erklären, Hinweis, Prüfen, Fehler erklären, Beispiel, Lösung, Abfragen, Dialog, Grammatik,
 Was als Nächstes?) als Nachricht an ChatGPT; der Lernstand wird bei jedem Seiten- oder Aufgabenwechsel übertragen.
 
-The UI resource is `ui://maestro/home-v7`, referenced by the MCP launch tool `open_maestro_v7`.
+The UI resource is `ui://maestro/home-v8`, referenced by the MCP launch tool `open_maestro_v8`.
 
 ## Security and service configuration
 

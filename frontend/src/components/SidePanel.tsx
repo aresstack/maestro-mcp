@@ -86,8 +86,10 @@ function ExercisesPanel({ page, selectedExerciseId, onSelectExercise }: SidePane
   return (
     <ul className="mx-list">
       {page.exercises.map(exercise => {
-        const fields = exercise.answerFields.filter(field => !field.hidden);
+        const fields = exercise.answerFields.filter(field => !field.hidden && field.kind !== "CHOICE");
         const filled = fields.filter(field => field.response.trim()).length;
+        const choices = exercise.answerFields.filter(field => !field.hidden && field.kind === "CHOICE");
+        const checked = choices.filter(field => field.response.trim()).length;
         const verdict = exercise.evaluation?.verdict;
         return (
           <li key={exercise.id}>
@@ -98,7 +100,9 @@ function ExercisesPanel({ page, selectedExerciseId, onSelectExercise }: SidePane
             >
               <span className="mx-list-title">{exercise.number}. {exercise.heading}</span>
               <span className="mx-list-meta">
-                {fields.length > 0 ? filled + " von " + fields.length + " Lücken" : "freie Antwort"}
+                {fields.length > 0 && filled + " von " + fields.length + " Lücken"}
+                {choices.length > 0 && checked + " angekreuzt"}
+                {fields.length === 0 && choices.length === 0 && "freie Antwort"}
                 {verdict && (
                   <span className={"mx-verdict mx-verdict--" + verdict.toLowerCase()}>
                     {VERDICT_LABELS[verdict] ?? verdict}
