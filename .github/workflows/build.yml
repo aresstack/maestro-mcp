@@ -23,8 +23,17 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Check out source
+      - name: Check out MCP application
         uses: actions/checkout@v4
+        with:
+          path: maestro-mcp
+
+      - name: Check out shared Maestro modules
+        uses: actions/checkout@v4
+        with:
+          repository: aresstack/maestro
+          ref: main
+          path: aresstack/maestro
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -38,19 +47,32 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Build and test
-        run: ./gradlew --no-daemon clean build
+      - name: Verify the shared REST adapter is a library
+        working-directory: aresstack/maestro
+        run: |
+          grep -q "id 'java-library'" maestro-server/build.gradle
+          test ! -f maestro-server/src/main/java/com/aresstack/maestro/server/MaestroServerApplication.java
+          test ! -f maestro-server/src/main/resources/application.properties
+      - name: Build and test the single web service
+        working-directory: maestro-mcp
+        run: bash ./gradlew --no-daemon clean build
 
-      - name: Verify the executable JAR contains the current MCP App
+      - name: Test the shared REST adapter and core
+        working-directory: aresstack/maestro
+        run: bash ./gradlew --no-daemon :maestro-server:test :maestro-core:test :maestro-application:test
+
+      - name: Verify the executable JAR contains the MCP App and shared REST adapter
+        working-directory: maestro-mcp
         run: |
           test -f build/libs/maestro-mcp-0.2.0-SNAPSHOT.jar
           jar tf build/libs/maestro-mcp-0.2.0-SNAPSHOT.jar | grep -Fx 'BOOT-INF/classes/app/maestro-app.html'
+          jar tf build/libs/maestro-mcp-0.2.0-SNAPSHOT.jar | grep -E '^BOOT-INF/lib/maestro-server-.*\.jar$'
 
       - name: Upload executable JAR for inspection
         uses: actions/upload-artifact@v4
         with:
           name: maestro-mcp-0.2.0-SNAPSHOT
-          path: build/libs/maestro-mcp-0.2.0-SNAPSHOT.jar
+          path: maestro-mcp/build/libs/maestro-mcp-0.2.0-SNAPSHOT.jar
           if-no-files-found: error
           retention-days: 14
 
@@ -63,4 +85,4 @@ jobs:
           prerelease: true
           make_latest: false
           overwrite_files: true
-          files: build/libs/maestro-mcp-0.2.0-SNAPSHOT.jar
+          files: maestro-mcp/build/libs/maestro-mcp-0.2.0-SNAPSHOT.jar

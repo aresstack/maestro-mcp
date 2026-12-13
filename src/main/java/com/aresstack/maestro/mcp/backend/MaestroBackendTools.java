@@ -1,37 +1,72 @@
 package com.aresstack.maestro.mcp.backend;
 
+import com.aresstack.maestro.application.LearningIdentityProvider;
+import com.aresstack.maestro.application.MaestroLearningFacade;
+import com.aresstack.maestro.application.search.LessonContentSource;
+import com.aresstack.maestro.application.search.LessonSearchHit;
+import com.aresstack.maestro.application.search.LessonSearchQuery;
+import com.aresstack.maestro.application.tutor.TutorContextQuery;
+import com.aresstack.maestro.application.tutor.TutorSection;
+import com.aresstack.maestro.domain.course.CourseDefinition;
+import com.aresstack.maestro.domain.exercise.Exercise;
+import com.aresstack.maestro.domain.exercise.ExerciseAnswer;
+import com.aresstack.maestro.server.api.LessonRefreshResponse;
+import com.aresstack.maestro.server.api.MaestroApiMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
- * Expose backend capabilities to both the ChatGPT model and the embedded React app.
+ * Expose the shared Maestro core directly to the ChatGPT model and embedded React app.
  */
 @Service
 public class MaestroBackendTools {
 
-    private final MaestroBackendClient backendClient;
+    private final MaestroLearningFacade learning;
+    private final LearningIdentityProvider identityProvider;
+    private final MaestroApiMapper mapper;
+    private final ObjectMapper objectMapper;
 
-    public MaestroBackendTools(MaestroBackendClient backendClient) {
-        this.backendClient = Objects.requireNonNull(backendClient, "backendClient");
+    public MaestroBackendTools(
+            MaestroLearningFacade learning,
+            LearningIdentityProvider identityProvider,
+            MaestroApiMapper mapper,
+            ObjectMapper objectMapper) {
+
+        this.learning = Objects.requireNonNull(learning, "learning");
+        this.identityProvider = Objects.requireNonNull(identityProvider, "identityProvider");
+        this.mapper = Objects.requireNonNull(mapper, "mapper");
+        this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper");
     }
 
     @McpTool(
             name = "maestro_list_courses",
             title = "Maestro-Kurse abrufen",
-            description = "Load the available Spanish courses and their lesson metadata from the Maestro backend."
+            description = "Load the available Spanish courses and their lesson metadata from the shared Maestro core."
     )
     public String listCourses() {
-        return backendClient.listCourses();
+        List<MaestroApiMapper.CourseResponse> responses =
+                new ArrayList<MaestroApiMapper.CourseResponse>();
+
+        for (CourseDefinition course : learning.listCourses()) {
+            responses.add(mapper.toCourseResponse(course));
+        }
+        return toJson(responses);
     }
 
     @McpTool(
             name = "maestro_get_tutor_context",
             title = "Lernkontext abrufen",
-            description = "Load the selected course, lesson, book section, page, exercises or audio metadata. Use this before teaching from course material so that explanations are grounded in the actual imported lesson."
+            description = "Load selected course pages, exercises, audio metadata or official solution pages from the shared Maestro core. Use COURSEBOOK_SOLUTIONS or WORKBOOK_SOLUTIONS when checking a learner's answer against the available answer key."
     )
     public String getTutorContext(
             @McpToolParam(description = "Course identifier, for example impresiones-a1.") String courseId,
@@ -40,56 +75,73 @@ public class MaestroBackendTools {
             @McpToolParam(required = false, description = "Optional PDF page number.") Integer pdfPageNumber,
             @McpToolParam(required = false, description = "Optional exercise identifier to return one exercise only.") String exerciseId) {
 
-        return backendClient.getTutorContext(
+        TutorSection selectedSection = TutorSection.valueOf(section.trim().toUpperCase(Locale.ROOT));
+        TutorContextQuery query = new TutorContextQuery(
                 courseId,
                 lessonNumber,
-                section,
-                pdfPageNumber,
+                selectedSection,
+                pdfPageNumber == null ? 0 : pdfPageNumber,
                 exerciseId
         );
+
+        return toJson(mapper.toTutorContextResponse(learning.buildTutorContext(query)));
     }
 
     @McpTool(
             name = "maestro_refresh_lesson_material",
             title = "Lernmaterial aktualisieren",
-            description = "Refresh one selected lesson from the licensed Hueber source, persist its structured PDF layout and rebuild its Lucene search entries. Requires the backend's configured Hueber credentials."
+            description = "Refresh one selected lesson from the licensed Hueber source, persist its structured PDF layout and rebuild its Lucene search entries. Requires the configured Hueber credentials."
     )
     public String refreshLessonMaterial(
             @McpToolParam(description = "Course identifier.") String courseId,
             @McpToolParam(description = "One-based lesson number.") int lessonNumber) {
 
-        return backendClient.refreshLessonMaterial(courseId, lessonNumber);
+        return toJson(new LessonRefreshResponse(learning.refreshLessonMaterial(courseId, lessonNumber)));
     }
 
     @McpTool(
             name = "maestro_list_exercises",
             title = "Übungen einer Lektion abrufen",
-            description = "Load all extracted exercises for a course lesson, including their detected subparts and original PDF locations."
+            description = "Load all extracted exercises for a course lesson, including detected subparts and original PDF locations."
     )
     public String listExercises(
             @McpToolParam(description = "Course identifier.") String courseId,
             @McpToolParam(description = "One-based lesson number.") int lessonNumber) {
 
-        return backendClient.listExercises(courseId, lessonNumber);
+        List<MaestroApiMapper.ExerciseResponse> responses =
+                new ArrayList<MaestroApiMapper.ExerciseResponse>();
+
+        for (Exercise exercise : learning.loadExercises(courseId, lessonNumber)) {
+            responses.add(mapper.toExerciseResponse(exercise));
+        }
+        return toJson(responses);
     }
 
     @McpTool(
             name = "maestro_load_exercise_answer",
             title = "Gespeicherte Übungsantwort laden",
-            description = "Load the learner's previously saved responses for one extracted exercise. The backend returns HTTP 404 when no answer has been saved yet."
+            description = "Load the learner's previously saved responses for one extracted exercise. Return an error when no answer has been saved yet."
     )
     public String loadExerciseAnswer(
             @McpToolParam(description = "Course identifier.") String courseId,
             @McpToolParam(description = "One-based lesson number.") int lessonNumber,
             @McpToolParam(description = "Exercise identifier.") String exerciseId) {
 
-        return backendClient.loadExerciseAnswer(courseId, lessonNumber, exerciseId);
+        Exercise exercise = findExercise(courseId, lessonNumber, exerciseId);
+        Optional<ExerciseAnswer> answer = learning.loadExerciseAnswer(
+                exercise,
+                identityProvider.currentIdentity()
+        );
+        if (!answer.isPresent()) {
+            throw new IllegalStateException("No answer has been saved for this exercise.");
+        }
+        return toJson(mapper.toExerciseAnswerResponse(answer.get()));
     }
 
     @McpTool(
             name = "maestro_save_exercise_answer",
             title = "Übungsantwort speichern",
-            description = "Persist learner responses for one extracted exercise in the Maestro backend."
+            description = "Persist learner responses for one extracted exercise in the shared Maestro core."
     )
     public String saveExerciseAnswer(
             @McpToolParam(description = "Course identifier.") String courseId,
@@ -97,26 +149,23 @@ public class MaestroBackendTools {
             @McpToolParam(description = "Exercise identifier.") String exerciseId,
             @McpToolParam(description = "Map answer field identifiers to the learner's text responses.") Map<String, String> responses) {
 
-        return backendClient.saveExerciseAnswer(courseId, lessonNumber, exerciseId, responses);
-    }
+        if (responses == null || responses.isEmpty()) {
+            throw new IllegalArgumentException("At least one answer field is required.");
+        }
 
-    @McpTool(
-            name = "maestro_evaluate_exercise_answer",
-            title = "Übungsantwort prüfen",
-            description = "Evaluate the previously saved responses for one exercise using the configured AI evaluator. Return the backend's field-level feedback and uncertainty status without inventing an official answer key."
-    )
-    public String evaluateExerciseAnswer(
-            @McpToolParam(description = "Course identifier.") String courseId,
-            @McpToolParam(description = "One-based lesson number.") int lessonNumber,
-            @McpToolParam(description = "Exercise identifier.") String exerciseId) {
-
-        return backendClient.evaluateExerciseAnswer(courseId, lessonNumber, exerciseId);
+        Exercise exercise = findExercise(courseId, lessonNumber, exerciseId);
+        ExerciseAnswer answer = learning.saveExerciseAnswer(
+                exercise,
+                identityProvider.currentIdentity(),
+                responses
+        );
+        return toJson(mapper.toExerciseAnswerResponse(answer));
     }
 
     @McpTool(
             name = "maestro_search_lesson_content",
             title = "Lernmaterial durchsuchen",
-            description = "Search indexed lesson pages and exercises. Results include the original PDF page, exercise identifier and layout coordinates when available."
+            description = "Search indexed lesson pages and exercises. Results include original PDF pages, exercise identifiers and layout coordinates when available."
     )
     public String searchLessonContent(
             @McpToolParam(description = "Search terms.") String query,
@@ -125,6 +174,40 @@ public class MaestroBackendTools {
             @McpToolParam(required = false, description = "Optional source filter: COURSEBOOK or WORKBOOK.") String source,
             @McpToolParam(required = false, description = "Maximum number of results, between 1 and 100.") Integer maxResults) {
 
-        return backendClient.searchLessonContent(query, courseId, lessonNumber, source, maxResults);
+        LessonContentSource selectedSource = source == null || source.trim().isEmpty()
+                ? null
+                : LessonContentSource.valueOf(source.trim().toUpperCase(Locale.ROOT));
+
+        List<LessonSearchHit> hits = learning.searchLessonContent(new LessonSearchQuery(
+                query,
+                courseId,
+                lessonNumber == null ? 0 : lessonNumber,
+                selectedSource,
+                maxResults == null ? 10 : maxResults
+        ));
+
+        List<MaestroApiMapper.SearchHitResponse> responses =
+                new ArrayList<MaestroApiMapper.SearchHitResponse>();
+        for (LessonSearchHit hit : hits) {
+            responses.add(mapper.toSearchHitResponse(hit));
+        }
+        return toJson(responses);
+    }
+
+    private Exercise findExercise(String courseId, int lessonNumber, String exerciseId) {
+        for (Exercise exercise : learning.loadExercises(courseId, lessonNumber)) {
+            if (exercise.id().equals(exerciseId)) {
+                return exercise;
+            }
+        }
+        throw new IllegalArgumentException("Unknown exercise: " + exerciseId);
+    }
+
+    private String toJson(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (JacksonException exception) {
+            throw new IllegalStateException("Could not serialize the Maestro response.", exception);
+        }
     }
 }

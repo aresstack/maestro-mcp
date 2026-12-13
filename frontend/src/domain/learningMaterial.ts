@@ -78,6 +78,16 @@ export interface ExercisePart {
   contentBlocks: string[];
 }
 
+/**
+ * Eine Lücke auf der Buchseite; ihre Kennung (z. B. f01) ist der Schlüssel der gespeicherten Antwort.
+ */
+export interface ExerciseAnswerField {
+  id: string;
+  pdfPageNumber: number;
+  partMarker: string;
+  context: string;
+}
+
 export interface LessonExercise {
   id: string;
   source: string;
@@ -88,6 +98,7 @@ export interface LessonExercise {
   heading: string;
   contentBlocks: string[];
   parts: ExercisePart[];
+  answerFields?: ExerciseAnswerField[];
   reviewRequired: boolean;
 }
 

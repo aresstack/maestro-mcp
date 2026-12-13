@@ -1,6 +1,6 @@
 import type { LearningContext } from "../domain/maestro";
 import { SECTION_LABELS } from "../domain/maestro";
-import type { TutorLearningContext } from "../domain/learningMaterial";
+import type { LessonExercise, TutorLearningContext } from "../domain/learningMaterial";
 import type { McpHostGateway } from "../infrastructure/McpHostGateway";
 
 /**
@@ -19,10 +19,11 @@ export class MaestroInteractionService {
    */
   public async synchronizeContext(
     context: LearningContext,
-    material: TutorLearningContext | null = null
+    material: TutorLearningContext | null = null,
+    selectedExercise: LessonExercise | null = null
   ): Promise<void> {
 
-    await this.hostGateway.updateModelContext(this.formatContext(context, material));
+    await this.hostGateway.updateModelContext(this.formatContext(context, material, selectedExercise));
   }
 
   /**
@@ -38,19 +39,54 @@ export class MaestroInteractionService {
       "Beginne mit mir den Unterricht in der ausgewählten Lektion. " +
       "Übernimm die Rolle meines Spanischlehrers. Erkläre auf Deutsch, " +
       "verwende einfache spanische Beispiele auf A1-Niveau und stelle Rückfragen. " +
-      "Lasse mich möglichst selbst auf die Lösung kommen."
+      "Lasse mich möglichst selbst auf die Lösung kommen. " +
+      "Lade dafür zuerst mit maestro_teach (action SUGGEST_ACTIVITY, courseId " + context.courseId +
+      (context.page ? ", pdfPageNumber " + context.page.pdfPageNumber : "") +
+      ") meinen Lernstand und die aktuelle Seite."
+    );
+  }
+
+  /**
+   * Ask ChatGPT to check saved learner responses against the official lesson solutions.
+   */
+  public async checkExerciseAnswer(
+    context: LearningContext,
+    material: TutorLearningContext | null,
+    exercise: LessonExercise,
+    responses: Record<string, string>
+  ): Promise<void> {
+
+    await this.synchronizeContext(context, material, exercise);
+
+    const sourceLabel = exercise.source === "COURSEBOOK" ? "Kursbuch" : "Arbeitsbuch";
+    const answerLines = Object.keys(responses).map(
+      fieldId => fieldId + ": " + responses[fieldId]
+    );
+
+    await this.hostGateway.sendMessage(
+      "Bitte kontrolliere meine Antwort zu folgender Aufgabe.\n" +
+      "Kurs: " + context.courseTitle + "\n" +
+      "Lektion: " + context.lessonNumber + " – " + context.lessonTitle + "\n" +
+      "Quelle: " + sourceLabel + ", PDF-Seite " + exercise.pdfPageNumber + "\n" +
+      "Aufgabe: " + exercise.number + " – " + exercise.heading + "\n\n" +
+      "Meine Antworten:\n" + answerLines.join("\n") + "\n\n" +
+      "Rufe maestro_teach mit action CHECK_ANSWER, courseId " + context.courseId +
+      ", pdfPageNumber " + exercise.pdfPageNumber + " und exerciseId " + exercise.id + " auf. " +
+      "Kann der Lösungsschlüssel des Buchs nicht entscheiden, bewerte meine Antworten selbst und " +
+      "speichere die Bewertung mit maestro_record_evaluation. Gib mir zuerst Hinweise statt der Lösung."
     );
   }
 
   private formatContext(
     context: LearningContext,
-    material: TutorLearningContext | null
+    material: TutorLearningContext | null,
+    selectedExercise: LessonExercise | null
   ): string {
     const lines = [
       "Aktueller Maestro-Lernkontext:",
       "Kurs: " + context.courseTitle + " (" + context.level + ")",
       "Kurs-ID: " + context.courseId,
-      "Lektion: " + context.lessonNumber + " – " + context.lessonTitle,
+      "Lektion: " + context.lessonNumber + " - " + context.lessonTitle,
       "Bereich: " + SECTION_LABELS[context.section]
     ];
 
@@ -109,6 +145,17 @@ export class MaestroInteractionService {
           "Audio: " + track.title + " (PDF-Seite " + track.pdfPageNumber + ")"
         );
       });
+    }
+
+    if (selectedExercise) {
+      lines.push(
+        "",
+        "Ausgewählte Aufgabe: " + selectedExercise.number + " – " + selectedExercise.heading,
+        "Aufgaben-ID: " + selectedExercise.id,
+        "PDF-Seite der Aufgabe: " + selectedExercise.pdfPageNumber,
+        "Fragt der Lernende nach Hilfe, einem Hinweis oder einer Prüfung, beziehe dich auf diese Aufgabe " +
+        "und rufe maestro_teach mit dieser Aufgaben-ID auf."
+      );
     }
 
     lines.push(

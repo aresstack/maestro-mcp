@@ -13,3 +13,9 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = 'maestro-mcp'
+
+includeBuild('../aresstack/maestro') {
+    dependencySubstitution {
+        substitute(module('com.aresstack.maestro:maestro-server')).using(project(':maestro-server'))
+    }
+}

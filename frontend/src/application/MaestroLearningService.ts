@@ -1,7 +1,6 @@
 import type { CourseDefinition, LearningContext } from "../domain/maestro";
 import type {
   ExerciseAnswer,
-  ExerciseEvaluation,
   LessonRefreshSummary,
   TutorLearningContext
 } from "../domain/learningMaterial";
@@ -63,18 +62,6 @@ export class MaestroLearningService {
     return this.hostGateway.callServerTool<ExerciseAnswer>(
       "maestro_save_exercise_answer",
       { courseId, lessonNumber, exerciseId, responses }
-    );
-  }
-
-  public evaluateExerciseAnswer(
-    courseId: string,
-    lessonNumber: number,
-    exerciseId: string
-  ): Promise<ExerciseEvaluation> {
-
-    return this.hostGateway.callServerTool<ExerciseEvaluation>(
-      "maestro_evaluate_exercise_answer",
-      { courseId, lessonNumber, exerciseId }
     );
   }
 

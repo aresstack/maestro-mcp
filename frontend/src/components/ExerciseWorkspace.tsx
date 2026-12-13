@@ -1,11 +1,10 @@
-import type { ExerciseEvaluation, LessonExercise } from "../domain/learningMaterial";
+import type { LessonExercise } from "../domain/learningMaterial";
 import { EmptyWorkspace } from "./EmptyWorkspace";
 
 interface ExerciseWorkspaceProps {
   exercises: LessonExercise[];
   selectedExerciseId: string;
   responses: Record<string, string>;
-  evaluation: ExerciseEvaluation | null;
   loading: boolean;
   status: string;
   onExerciseChange: (exerciseId: string) => void;
@@ -18,7 +17,6 @@ export function ExerciseWorkspace({
   exercises,
   selectedExerciseId,
   responses,
-  evaluation,
   loading,
   status,
   onExerciseChange,
@@ -43,12 +41,22 @@ export function ExerciseWorkspace({
     );
   }
 
-  const responseFields = selectedExercise.parts.length > 0
-    ? selectedExercise.parts.map(part => ({
-        id: part.marker,
-        label: part.marker + " " + part.heading
+  // Antworten werden unter den Kennungen der erkannten Lücken gespeichert, damit ChatGPT sie beim
+  // Prüfen unter denselben Schlüsseln findet wie das Desktop-Programm.
+  const answerFields = selectedExercise.answerFields ?? [];
+  const responseFields = answerFields.length > 0
+    ? answerFields.map((field, index) => ({
+        id: field.id,
+        label: "Lücke " + (index + 1)
+          + (field.partMarker ? " (" + field.partMarker + ")" : "")
+          + (field.context.trim() ? ": „" + field.context.trim() + "“" : "")
       }))
-    : [{ id: "main", label: "Deine Antwort" }];
+    : selectedExercise.parts.length > 0
+      ? selectedExercise.parts.map(part => ({
+          id: part.marker,
+          label: part.marker + " " + part.heading
+        }))
+      : [{ id: "main", label: "Deine Antwort" }];
 
   const hasResponses = Object.values(responses).some(response => response.trim().length > 0);
 
@@ -128,43 +136,14 @@ export function ExerciseWorkspace({
             onClick={onEvaluateAnswer}
             disabled={!hasResponses}
           >
-            Antwort prüfen
+            Mit ChatGPT prüfen
           </button>
         </div>
 
         {status && <p className="exercise-status" role="status">{status}</p>}
 
-        {evaluation && (
-          <section className="evaluation-panel">
-            <p className="eyebrow">KI-PRÜFUNG · {Math.round(evaluation.score * 100)}%</p>
-            <h4>{verdictLabel(evaluation.verdict)}</h4>
-            <p>{evaluation.feedback}</p>
-            {evaluation.fieldEvaluations.map(field => (
-              <div className="evaluation-field" key={field.fieldId}>
-                <strong>{field.fieldId} · {verdictLabel(field.verdict)}</strong>
-                <p>{field.feedback}</p>
-                {field.correction && <p><strong>Korrektur:</strong> {field.correction}</p>}
-              </div>
-            ))}
-            {evaluation.explanation && <p>{evaluation.explanation}</p>}
-          </section>
-        )}
       </article>
     </div>
   );
 }
 
-function verdictLabel(verdict: string): string {
-  switch (verdict) {
-    case "CORRECT":
-      return "Richtig";
-    case "PARTIALLY_CORRECT":
-      return "Teilweise richtig";
-    case "INCORRECT":
-      return "Noch nicht richtig";
-    case "UNCERTAIN":
-      return "Nicht sicher bewertbar";
-    default:
-      return verdict;
-  }
-}

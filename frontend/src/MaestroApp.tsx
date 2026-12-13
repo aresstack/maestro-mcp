@@ -16,10 +16,7 @@ import type {
   LearningSection,
   SolutionArea
 } from "./domain/maestro";
-import type {
-  ExerciseEvaluation,
-  TutorLearningContext
-} from "./domain/learningMaterial";
+import type { TutorLearningContext } from "./domain/learningMaterial";
 import { McpHostGateway } from "./infrastructure/McpHostGateway";
 
 type PageIndexKey = "coursebook" | "workbook" | "coursebookSolutions" | "workbookSolutions";
@@ -73,7 +70,6 @@ function MaestroApp() {
   const [materialError, setMaterialError] = useState("");
   const [exerciseResponses, setExerciseResponses] = useState<Record<string, string>>({});
   const [selectedExerciseId, setSelectedExerciseId] = useState("");
-  const [exerciseEvaluation, setExerciseEvaluation] = useState<ExerciseEvaluation | null>(null);
   const [exerciseStatus, setExerciseStatus] = useState("");
   const [refreshingMaterial, setRefreshingMaterial] = useState(false);
 
@@ -226,6 +222,10 @@ function MaestroApp() {
     };
   }, [learningService, isConnected, learningContext]);
 
+  const selectedExercise = tutorContext?.exercises.find(
+    exercise => exercise.id === selectedExerciseId
+  ) ?? tutorContext?.exercises[0] ?? null;
+
   useEffect(() => {
     if (!interactionService) {
       setContextSyncState("connecting");
@@ -236,7 +236,7 @@ function MaestroApp() {
     setContextSyncState("syncing");
 
     const timeoutId = window.setTimeout(() => {
-      interactionService.synchronizeContext(learningContext, tutorContext)
+      interactionService.synchronizeContext(learningContext, tutorContext, selectedExercise)
         .then(() => {
           if (!cancelled) {
             setContextSyncState("synced");
@@ -254,7 +254,7 @@ function MaestroApp() {
       cancelled = true;
       window.clearTimeout(timeoutId);
     };
-  }, [interactionService, learningContext, tutorContext]);
+  }, [interactionService, learningContext, tutorContext, selectedExercise]);
 
   const resetPagePositions = useCallback(() => {
     setPageIndexes({ ...INITIAL_PAGE_INDEXES });
@@ -287,10 +287,6 @@ function MaestroApp() {
       [key]: safeIndex
     }));
   }, []);
-
-  const selectedExercise = tutorContext?.exercises.find(
-    exercise => exercise.id === selectedExerciseId
-  ) ?? tutorContext?.exercises[0] ?? null;
 
   const handleStartLesson = useCallback(async () => {
     if (!interactionService) {
@@ -366,7 +362,8 @@ function MaestroApp() {
 
   const handleEvaluateExerciseAnswer = useCallback(async () => {
     const responses = nonEmptyResponses(exerciseResponses);
-    if (!learningService || !selectedExercise || Object.keys(responses).length === 0) {
+    if (!learningService || !interactionService || !selectedExercise
+      || Object.keys(responses).length === 0) {
       return;
     }
 
@@ -377,19 +374,22 @@ function MaestroApp() {
         selectedExercise.id,
         responses
       );
-      const result = await learningService.evaluateExerciseAnswer(
-        selectedCourse.id,
-        selectedLesson.number,
-        selectedExercise.id
+      await interactionService.checkExerciseAnswer(
+        learningContext,
+        tutorContext,
+        selectedExercise,
+        responses
       );
-      setExerciseEvaluation(result);
-      setExerciseStatus("Die Antwort wurde durch das Backend geprüft.");
+      setExerciseStatus("Antwort gespeichert und an ChatGPT zur Prüfung übergeben. Die Rückmeldung erscheint im Chat.");
     } catch (evaluationError) {
-      setExerciseStatus("Die Antwort konnte nicht geprüft werden.");
-      console.error("Could not evaluate the learner answer", evaluationError);
+      setExerciseStatus("Die Antwort konnte nicht an ChatGPT übergeben werden.");
+      console.error("Could not request the ChatGPT exercise review", evaluationError);
     }
   }, [
     learningService,
+    interactionService,
+    learningContext,
+    tutorContext,
     selectedExercise,
     exerciseResponses,
     selectedCourse.id,
@@ -398,7 +398,6 @@ function MaestroApp() {
 
   useEffect(() => {
     setExerciseResponses({});
-    setExerciseEvaluation(null);
     setExerciseStatus("");
   }, [selectedCourseId, selectedLessonNumber, activeSection, selectedExerciseId]);
 
@@ -503,7 +502,6 @@ function MaestroApp() {
             exercises={tutorContext?.exercises ?? []}
             selectedExerciseId={selectedExerciseId}
             responses={exerciseResponses}
-            evaluation={exerciseEvaluation}
             loading={materialLoading}
             status={exerciseStatus}
             onExerciseChange={setSelectedExerciseId}
