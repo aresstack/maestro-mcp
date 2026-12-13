@@ -1,13 +1,15 @@
 import { useApp } from "@modelcontextprotocol/ext-apps/react";
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { MaestroTeacher } from "./application/MaestroTeacher";
 import { BookPageView } from "./components/BookPageView";
 import type { DrawingTool } from "./components/BookPageView";
-import { Icon } from "./components/Icon";
-import type { IconName } from "./components/Icon";
 import { SidePanel } from "./components/SidePanel";
 import type { PanelTab } from "./components/SidePanel";
+import { TeacherPanel } from "./components/TeacherPanel";
+import type { TeachingButton } from "./components/TeacherPanel";
+import { Toolbar } from "./components/Toolbar";
+import type { Dock, MenuChoice, ToolDefinition } from "./components/Toolbar";
 import type {
   AnnotationLayer,
   BookmarkEntry,
@@ -16,6 +18,7 @@ import type {
   Bounds,
   Chapter,
   PageExercise,
+  TeacherMessage,
   TeachingAction
 } from "./domain/book";
 import { lessonOfPage } from "./domain/book";
@@ -23,14 +26,6 @@ import { MaestroBookService } from "./infrastructure/MaestroBookService";
 import { McpHostGateway } from "./infrastructure/McpHostGateway";
 
 type ZoomMode = "width" | "page" | number;
-
-interface ToolDefinition {
-  tool: Exclude<DrawingTool, null>;
-  icon: IconName;
-  label: string;
-  description: string;
-  key: string;
-}
 
 /** Dieselben Werkzeuge und Tastenkürzel wie im Swing-Programm. */
 const TOOLS: ToolDefinition[] = [
@@ -49,20 +44,20 @@ const PEN_COLORS: Array<{ argb: number; name: string }> = [
   { argb: 0xff1f2933 | 0, name: "Schwarz" }
 ];
 
-const EXERCISE_ACTIONS: Array<{ action: TeachingAction; icon: IconName; label: string; description: string }> = [
-  { action: "EXPLAIN_EXERCISE", icon: "explain", label: "Erklären", description: "ChatGPT erklärt, was die Aufgabe verlangt" },
+const EXERCISE_ACTIONS: TeachingButton[] = [
+  { action: "EXPLAIN_EXERCISE", icon: "explain", label: "Erklären", description: "Was die Aufgabe verlangt" },
   { action: "HINT", icon: "hint", label: "Hinweis", description: "Ein kleiner Tipp für die nächste offene Lücke" },
   { action: "CHECK_ANSWER", icon: "check", label: "Prüfen", description: "Deine Antworten prüfen lassen" },
   { action: "EXPLAIN_MISTAKE", icon: "quiz", label: "Fehler erklären", description: "Warum eine Antwort falsch ist" },
   { action: "SIMILAR_EXAMPLE", icon: "example", label: "Beispiel", description: "Neue Beispielsätze mit derselben Struktur" },
-  { action: "SHOW_SOLUTION", icon: "solution", label: "Lösung", description: "Die Lösung mit Begründung zeigen" }
+  { action: "SHOW_SOLUTION", icon: "solution", label: "Lösung", description: "Die Lösung mit Begründung" }
 ];
 
-const PAGE_ACTIONS: Array<{ action: TeachingAction; icon: IconName; label: string; description: string }> = [
-  { action: "QUIZ", icon: "quiz", label: "Abfragen", description: "ChatGPT fragt dich zu dieser Seite ab" },
-  { action: "DIALOG", icon: "dialog", label: "Dialog üben", description: "Einen kurzen Rollendialog zur Lektion üben" },
+const PAGE_ACTIONS: TeachingButton[] = [
+  { action: "QUIZ", icon: "quiz", label: "Abfragen", description: "Fragen zu dieser Seite" },
+  { action: "DIALOG", icon: "dialog", label: "Dialog üben", description: "Einen kurzen Rollendialog üben" },
   { action: "GRAMMAR_REVIEW", icon: "grammar", label: "Grammatik", description: "Die Grammatik der Lektion wiederholen" },
-  { action: "SUGGEST_ACTIVITY", icon: "compass", label: "Was als Nächstes?", description: "Vorschläge, was du als Nächstes lernen solltest" }
+  { action: "SUGGEST_ACTIVITY", icon: "compass", label: "Was als Nächstes?", description: "Vorschläge für die nächsten Schritte" }
 ];
 
 const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -71,11 +66,15 @@ const VIEWER_PADDING = 12;
 const DEFAULT_ASPECT = 793.7 / 595.3;
 const ANSWER_SAVE_DELAY = 700;
 const ANNOTATION_SAVE_DELAY = 600;
+const REPLY_POLL_INTERVAL = 2500;
+const REPLY_TIMEOUT = 180000;
 const CSS_PIXELS_PER_POINT = 96 / 72;
 const LAST_PAGE_KEY = "maestro.lastPdfPage";
 const ZOOM_KEY = "maestro.zoom";
 const PANEL_KEY = "maestro.panel";
 const PANEL_WIDTH_KEY = "maestro.panelWidth";
+const TEACHER_KEY = "maestro.teacher";
+const DOCK_KEY = "maestro.dock";
 
 function read(key: string): string | null {
   try {
@@ -96,6 +95,15 @@ function remember(key: string, value: string) {
 function readZoom(): ZoomMode {
   const value = read(ZOOM_KEY);
   return value === "page" ? "page" : value && Number(value) > 0 ? Number(value) : "width";
+}
+
+/** Auf breiten Bildschirmen steht die Werkzeugleiste links, damit die Höhe dem Buch bleibt. */
+function readDock(): Dock {
+  const value = read(DOCK_KEY);
+  if (value === "top" || value === "left" || value === "right") {
+    return value;
+  }
+  return window.innerWidth > window.innerHeight * 1.3 ? "left" : "top";
 }
 
 function errorText(error: unknown): string {
@@ -127,7 +135,7 @@ function exerciseArea(exercise: PageExercise): Bounds {
 
 function MaestroApp() {
   const { app, isConnected, error: connectionError } = useApp({
-    appInfo: { name: "Maestro", version: "0.6.0" },
+    appInfo: { name: "Maestro", version: "0.9.0" },
     capabilities: {},
     onAppCreated: createdApp => {
       createdApp.onerror = appError => console.error("Fehler der Maestro-App", appError);
@@ -150,14 +158,19 @@ function MaestroApp() {
   const [tool, setTool] = useState<DrawingTool>(null);
   const [penColor, setPenColor] = useState(PEN_COLORS[0].argb);
   const [zoom, setZoom] = useState<ZoomMode>(readZoom);
+  const [dock, setDock] = useState<Dock>(readDock);
+  const [dragging, setDragging] = useState<Dock | null>(null);
   const [panelOpen, setPanelOpen] = useState(read(PANEL_KEY) === "open");
   const [panelWidth, setPanelWidth] = useState(Math.max(260, Math.min(460, Number(read(PANEL_WIDTH_KEY)) || 300)));
   const [panelTab, setPanelTab] = useState<PanelTab>("exercises");
+  const [teacherOpen, setTeacherOpen] = useState(read(TEACHER_KEY) !== "closed");
+  const [messages, setMessages] = useState<TeacherMessage[]>([]);
+  const [waiting, setWaiting] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [viewer, setViewer] = useState({ width: 800, height: 700 });
   const [scrollTop, setScrollTop] = useState(0);
-  const [pageInput, setPageInput] = useState("");
 
+  const appRef = useRef<HTMLDivElement | null>(null);
   const viewerRef = useRef<HTMLDivElement | null>(null);
   const pagesRef = useRef<Record<number, BookPage>>({});
   const loading = useRef(new Set<number>());
@@ -166,14 +179,15 @@ function MaestroApp() {
   const answerTimers = useRef(new Map<string, { timer: number; run: () => Promise<void> }>());
   const annotationTimers = useRef(new Map<number, { timer: number; run: () => Promise<void> }>());
   const startPage = useRef(0);
-  const previousSlot = useRef(0);
+  const anchorPage = useRef(0);
+  const laidOut = useRef(false);
 
   const storePage = useCallback((page: BookPage) => {
     pagesRef.current = { ...pagesRef.current, [page.pdfPageNumber]: page };
     setPages(pagesRef.current);
   }, []);
 
-  // Größe des Anzeigebereichs verfolgen, damit „Seitenbreite“ und „Ganze Seite“ passen.
+  // Größe des Anzeigebereichs verfolgen, damit Seitenbreite, ganze Seite und Spaltenzahl passen.
   useEffect(() => {
     const element = viewerRef.current;
     if (!element) {
@@ -187,18 +201,12 @@ function MaestroApp() {
     return () => observer.disconnect();
   }, [outline]);
 
-  // Vollbildmodus der ChatGPT-Oberfläche verfolgen; im Vollbild ist Platz für die Seitenleiste.
+  // Vollbildmodus der ChatGPT-Oberfläche verfolgen.
   useEffect(() => {
     if (!app) {
       return;
     }
-    const apply = () => {
-      const isFull = app.getHostContext()?.displayMode === "fullscreen";
-      setFullscreen(isFull);
-      if (isFull) {
-        setPanelOpen(true);
-      }
-    };
+    const apply = () => setFullscreen(app.getHostContext()?.displayMode === "fullscreen");
     apply();
     app.onhostcontextchanged = apply;
   }, [app]);
@@ -206,8 +214,10 @@ function MaestroApp() {
   useEffect(() => { remember(ZOOM_KEY, String(zoom)); }, [zoom]);
   useEffect(() => { remember(PANEL_KEY, panelOpen ? "open" : "closed"); }, [panelOpen]);
   useEffect(() => { remember(PANEL_WIDTH_KEY, String(panelWidth)); }, [panelWidth]);
+  useEffect(() => { remember(TEACHER_KEY, teacherOpen ? "open" : "closed"); }, [teacherOpen]);
+  useEffect(() => { remember(DOCK_KEY, dock); }, [dock]);
 
-  // Kurs und Buchaufbau laden.
+  // Kurs, Buchaufbau und Lehrer-Verlauf laden.
   useEffect(() => {
     if (!gateway || !service || !isConnected) {
       return;
@@ -225,11 +235,14 @@ function MaestroApp() {
         }
         const last = Number(read(LAST_PAGE_KEY)) || 0;
         startPage.current = last >= 1 && last <= loaded.pageCount ? last : loaded.lessons[0]?.coursebookFirstPage ?? 1;
+        anchorPage.current = startPage.current;
         setCourseId(course.id);
         setCourseTitle(course.title);
         setBookmarks(loaded.bookmarks);
         setCurrentPage(startPage.current);
         setOutline(loaded);
+        service.conversation(course.id).then(history => { if (!cancelled) { setMessages(history); } })
+          .catch(() => undefined);
       })
       .catch((error: unknown) => {
         if (!cancelled) {
@@ -239,7 +252,7 @@ function MaestroApp() {
     return () => { cancelled = true; };
   }, [gateway, service, isConnected]);
 
-  // Seitenmaße: alle Seiten stehen untereinander, wie in einem Dokumentbetrachter.
+  // Seitenmaße: Seiten stehen in Zeilen untereinander; wenn die Breite reicht, mehrere nebeneinander.
   const sample = Object.values(pages)[0];
   const aspect = sample ? sample.heightPoints / sample.widthPoints : DEFAULT_ASPECT;
   const pageWidthPoints = sample ? sample.widthPoints : 595.3;
@@ -250,28 +263,27 @@ function MaestroApp() {
       ? Math.min(availableWidth, (viewer.height - 2 * VIEWER_PADDING) / aspect)
       : pageWidthPoints * CSS_PIXELS_PER_POINT * zoom;
   const pageHeight = displayWidth * aspect;
-  const slot = pageHeight + PAGE_GAP;
+  const columns = Math.max(1, Math.floor((availableWidth + PAGE_GAP) / (displayWidth + PAGE_GAP)));
+  const row = pageHeight + PAGE_GAP;
   const pageCount = outline?.pageCount ?? 0;
+  const rowCount = Math.ceil(pageCount / columns);
+  const rowOf = useCallback((page: number) => Math.floor((page - 1) / columns), [columns]);
 
   const requestWidth = useMemo(() => {
     const wanted = displayWidth * (window.devicePixelRatio || 1);
     return Math.max(600, Math.min(2000, Math.ceil(wanted / 200) * 200));
   }, [displayWidth]);
 
-  // Beim ersten Anzeigen zur Startseite springen; bei Zoomänderungen an derselben Stelle bleiben.
+  // Beim ersten Anzeigen zur Startseite springen; bei Zoom- oder Spaltenwechsel bei derselben Seite bleiben.
   useLayoutEffect(() => {
     const element = viewerRef.current;
     if (!element || !outline) {
       return;
     }
-    if (previousSlot.current === 0) {
-      element.scrollTop = (startPage.current - 1) * slot;
-    } else if (Math.abs(previousSlot.current - slot) > 0.5) {
-      element.scrollTop = element.scrollTop / previousSlot.current * slot;
-    }
-    previousSlot.current = slot;
+    element.scrollTop = rowOf(anchorPage.current || startPage.current) * row;
+    laidOut.current = true;
     setScrollTop(element.scrollTop);
-  }, [slot, outline]);
+  }, [row, columns, outline, rowOf]);
 
   const handleScroll = useCallback(() => {
     const element = viewerRef.current;
@@ -280,26 +292,27 @@ function MaestroApp() {
     }
   }, []);
 
-  const firstVisible = Math.max(1, Math.floor((scrollTop - VIEWER_PADDING) / slot) + 1);
-  const lastVisible = Math.min(pageCount, Math.floor((scrollTop + viewer.height) / slot) + 1);
-  const renderFirst = Math.max(1, firstVisible - 1);
-  const renderLast = Math.min(pageCount, lastVisible + 1);
+  const firstRow = Math.max(0, Math.floor((scrollTop - VIEWER_PADDING) / row));
+  const lastRow = Math.min(rowCount - 1, Math.floor((scrollTop + viewer.height) / row));
+  const renderFirst = Math.max(1, (firstRow - 1) * columns + 1);
+  const renderLast = Math.min(pageCount, (lastRow + 2) * columns);
 
-  // Die Seite, die den oberen Teil des Fensters füllt, gilt als aktuelle Seite.
+  // Die erste Seite der Zeile im oberen Fensterdrittel gilt als aktuelle Seite.
   useEffect(() => {
-    if (!outline) {
+    if (!outline || !laidOut.current) {
       return;
     }
-    const page = Math.max(1, Math.min(pageCount, Math.floor((scrollTop + viewer.height * 0.3) / slot) + 1));
+    const currentRow = Math.max(0, Math.min(rowCount - 1, Math.floor((scrollTop + viewer.height * 0.3) / row)));
+    const page = Math.min(pageCount, currentRow * columns + 1);
     setCurrentPage(page);
-  }, [scrollTop, slot, viewer.height, pageCount, outline]);
+    anchorPage.current = page;
+  }, [scrollTop, row, viewer.height, pageCount, outline, columns, rowCount]);
 
   useEffect(() => {
     if (currentPage > 0) {
       remember(LAST_PAGE_KEY, String(currentPage));
-      setPageInput(outline?.pageLabels[currentPage - 1] ?? String(currentPage));
     }
-  }, [currentPage, outline]);
+  }, [currentPage]);
 
   // Sichtbare Seiten und ihre Nachbarn laden; schärfer nachladen, wenn gezoomt wurde.
   useEffect(() => {
@@ -321,7 +334,6 @@ function MaestroApp() {
       service.page(courseId, number, requestWidth)
         .then(loaded => {
           const existing = pagesRef.current[number];
-          // Bereits geänderte Antworten und Markierungen nicht durch eine schärfere Neuladung überschreiben.
           storePage(existing ? { ...loaded, exercises: existing.exercises, annotations: existing.annotations } : loaded);
         })
         .catch((error: unknown) => setPageErrors(current => ({ ...current, [number]: errorText(error) })))
@@ -337,7 +349,7 @@ function MaestroApp() {
     : null;
   const labelOf = useCallback((number: number) => outline?.pageLabels[number - 1] ?? String(number), [outline]);
 
-  // ChatGPT den aktuellen Stand mitteilen, damit Fragen im Chat sich auf Seite und Aufgabe beziehen.
+  // ChatGPT den aktuellen Stand mitteilen, damit auch Fragen im Chat sich auf Seite und Aufgabe beziehen.
   useEffect(() => {
     if (!teacher || !contextPage) {
       return;
@@ -378,7 +390,7 @@ function MaestroApp() {
       window.clearTimeout(existing.timer);
     }
     const run = () => service.saveAnswer(courseId, page.pdfPageNumber, exercise.id, fieldId, text)
-      .then(() => setStatus("Antwort gespeichert."))
+      .then(() => setStatus(""))
       .catch((error: unknown) => setStatus("Antwort nicht gespeichert: " + errorText(error)));
     answerTimers.current.set(key, {
       run,
@@ -403,7 +415,7 @@ function MaestroApp() {
       window.clearTimeout(existing.timer);
     }
     const run = () => service.saveAnnotations(courseId, pageNumber, layer)
-      .then(() => setStatus("Markierungen gespeichert."))
+      .then(() => setStatus(""))
       .catch((error: unknown) => setStatus("Markierungen nicht gespeichert: " + errorText(error)));
     annotationTimers.current.set(pageNumber, {
       run,
@@ -434,18 +446,15 @@ function MaestroApp() {
     }
     const target = Math.max(1, Math.min(outline.pageCount, number));
     void flushSaves();
-    element.scrollTo({ top: (target - 1) * slot + offset });
-  }, [outline, slot, flushSaves]);
+    element.scrollTo({ top: rowOf(target) * row + offset });
+  }, [outline, row, rowOf, flushSaves]);
 
-  const submitPageInput = () => {
+  const openPageByLabel = (value: string) => {
     if (!outline) {
       return;
     }
-    const byLabel = outline.pageLabels.indexOf(pageInput.trim());
-    const target = byLabel >= 0 ? byLabel + 1 : Number(pageInput) || currentPage;
-    if (target !== currentPage) {
-      scrollToPage(target);
-    }
+    const byLabel = outline.pageLabels.indexOf(value);
+    scrollToPage(byLabel >= 0 ? byLabel + 1 : Number(value) || currentPage);
   };
 
   /** Aufgabe auswählen; aus der Seitenleiste heraus wird sie auf der Buchseite angesteuert. */
@@ -456,9 +465,55 @@ function MaestroApp() {
       const page = pagesRef.current[pageNumber];
       const area = exerciseArea(exercise);
       const top = (page.heightPoints - area.top) / page.heightPoints * pageHeight;
-      viewerRef.current.scrollTo({ top: (pageNumber - 1) * slot + Math.max(0, top - 40), behavior: "smooth" });
+      viewerRef.current.scrollTo({ top: rowOf(pageNumber) * row + Math.max(0, top - 40), behavior: "smooth" });
     }
-  }, [pageHeight, slot]);
+  }, [pageHeight, row, rowOf]);
+
+  /** Zeitpunkt der neuesten Lehrerantwort laut Server; danach eintreffende Antworten sind neu. */
+  const latestTeacherReply = (history: TeacherMessage[]) => history
+    .filter(message => message.role === "TEACHER")
+    .reduce((latest, message) => Math.max(latest, message.createdAtEpochMillis), 0);
+
+  /**
+   * Nach einer Frage an ChatGPT den Verlauf abfragen, bis eine neuere Antwort des Lehrers da ist; ChatGPT schreibt
+   * sie mit maestro_reply in Maestro. Verglichen wird der Zeitpunkt, nicht die Anzahl, weil der Server nur die
+   * letzten Einträge liefert.
+   */
+  const awaitReply = useCallback(async (repliedBefore: number) => {
+    if (!service) {
+      return;
+    }
+    setWaiting(true);
+    const deadline = Date.now() + REPLY_TIMEOUT;
+    try {
+      while (Date.now() < deadline) {
+        await new Promise(resolve => window.setTimeout(resolve, REPLY_POLL_INTERVAL));
+        const history = await service.conversation(courseId);
+        if (latestTeacherReply(history) > repliedBefore) {
+          setMessages(history);
+          setStatus("");
+          return;
+        }
+      }
+      setStatus("Der Lehrer hat noch nicht geantwortet – seine Antwort steht eventuell im Chat.");
+    } catch (error: unknown) {
+      setStatus("Antwort des Lehrers konnte nicht geladen werden: " + errorText(error));
+    } finally {
+      setWaiting(false);
+    }
+  }, [service, courseId]);
+
+  /** Den aktuellen Stand des Verlaufs vom Server holen, bevor ChatGPT gefragt wird. */
+  const replyBaseline = useCallback(async () => {
+    if (!service) {
+      return 0;
+    }
+    try {
+      return latestTeacherReply(await service.conversation(courseId));
+    } catch {
+      return latestTeacherReply(messages);
+    }
+  }, [service, courseId, messages]);
 
   const askTeacher = useCallback(async (action: TeachingAction, withExercise: boolean) => {
     if (!teacher || !contextPage) {
@@ -466,12 +521,32 @@ function MaestroApp() {
     }
     try {
       await flushSaves();
+      setTeacherOpen(true);
+      const baseline = await replyBaseline();
       await teacher.ask(action, contextPage, labelOf(contextPage.pdfPageNumber), withExercise ? selectedExercise : null);
-      setStatus("Frage an ChatGPT gesendet – die Antwort erscheint im Chat.");
+      void awaitReply(baseline);
     } catch (error: unknown) {
       setStatus("ChatGPT konnte nicht gefragt werden: " + errorText(error));
     }
-  }, [teacher, contextPage, selectedExercise, flushSaves, labelOf]);
+  }, [teacher, contextPage, selectedExercise, flushSaves, labelOf, awaitReply, replyBaseline]);
+
+  const askQuestion = useCallback(async (question: string) => {
+    if (!teacher || !contextPage) {
+      return;
+    }
+    try {
+      await flushSaves();
+      const baseline = await replyBaseline();
+      setMessages(current => [...current, {
+        role: "LEARNER", text: question, action: "QUESTION", pdfPageNumber: contextPage.pdfPageNumber,
+        exerciseId: selectedExercise?.id ?? null, createdAtEpochMillis: Date.now()
+      }]);
+      await teacher.askQuestion(question, contextPage, selectedExercise);
+      void awaitReply(baseline);
+    } catch (error: unknown) {
+      setStatus("ChatGPT konnte nicht gefragt werden: " + errorText(error));
+    }
+  }, [teacher, contextPage, selectedExercise, flushSaves, awaitReply, replyBaseline]);
 
   const toggleBookmark = useCallback(async () => {
     const page = pagesRef.current[currentPage];
@@ -495,7 +570,6 @@ function MaestroApp() {
     try {
       const result = await app.requestDisplayMode({ mode: fullscreen ? "inline" : "fullscreen" });
       setFullscreen(result.mode === "fullscreen");
-      setPanelOpen(result.mode === "fullscreen");
     } catch (error: unknown) {
       setStatus("Der Vollbildmodus ist hier nicht verfügbar: " + errorText(error));
     }
@@ -507,6 +581,28 @@ function MaestroApp() {
       ? ZOOM_STEPS.find(step => step > current + 0.01) ?? ZOOM_STEPS[ZOOM_STEPS.length - 1]
       : [...ZOOM_STEPS].reverse().find(step => step < current - 0.01) ?? ZOOM_STEPS[0];
     setZoom(next);
+  };
+
+  // Werkzeugleiste am Griff an den oberen, linken oder rechten Rand ziehen.
+  const startDockDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    const zoneFor = (x: number, y: number): Dock => {
+      const rect = appRef.current!.getBoundingClientRect();
+      if (y - rect.top < rect.height * 0.2) {
+        return "top";
+      }
+      return x - rect.left < rect.width / 2 ? "left" : "right";
+    };
+    setDragging(dock);
+    const move = (moveEvent: PointerEvent) => setDragging(zoneFor(moveEvent.clientX, moveEvent.clientY));
+    const stop = (upEvent: PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      setDock(zoneFor(upEvent.clientX, upEvent.clientY));
+      setDragging(null);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
   };
 
   // Seitenleiste mit der Maus breiter oder schmaler ziehen.
@@ -538,10 +634,10 @@ function MaestroApp() {
       }
       if (event.key === "PageDown") {
         event.preventDefault();
-        scrollToPage(currentPage + 1);
+        scrollToPage(currentPage + columns);
       } else if (event.key === "PageUp") {
         event.preventDefault();
-        scrollToPage(currentPage - 1);
+        scrollToPage(currentPage - columns);
       } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
         event.preventDefault();
         undoOrRedo(true);
@@ -557,7 +653,7 @@ function MaestroApp() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [scrollToPage, currentPage, undoOrRedo]);
+  }, [scrollToPage, currentPage, columns, undoOrRedo]);
 
   if (connectionError) {
     return <div className="mx-message">Keine Verbindung zu ChatGPT: {errorText(connectionError)}</div>;
@@ -568,110 +664,64 @@ function MaestroApp() {
 
   const chapters = flattenChapters(outline.chapters);
   const currentChapter = [...chapters].reverse().find(entry => entry.chapter.pdfPageNumber <= currentPage);
+  const chapterChoices: MenuChoice[] = chapters.map(({ chapter, depth }) => ({
+    value: String(chapter.pdfPageNumber), label: chapter.title, indent: depth > 0
+  }));
+  const zoomChoices: MenuChoice[] = [
+    { value: "width", label: "Seitenbreite" },
+    { value: "page", label: "Ganze Seite" },
+    ...ZOOM_STEPS.map(step => ({ value: String(step), label: Math.round(step * 100) + " %" })),
+    ...(typeof zoom === "number" && !ZOOM_STEPS.includes(zoom)
+      ? [{ value: String(zoom), label: Math.round(zoom * 100) + " %" }] : [])
+  ];
   const current = pages[currentPage];
-  const stripWidth = Math.max(availableWidth, displayWidth) + 2 * VIEWER_PADDING;
+  const rowWidth = columns * displayWidth + (columns - 1) * PAGE_GAP;
+  const stripWidth = Math.max(availableWidth, rowWidth) + 2 * VIEWER_PADDING;
+  const rowLeft = Math.max(VIEWER_PADDING, (stripWidth - rowWidth) / 2);
   const slots: number[] = [];
   for (let number = renderFirst; number <= renderLast; number++) {
     slots.push(number);
   }
 
+  const toolbar = (
+    <Toolbar
+      dock={dock}
+      onDockDrag={startDockDrag}
+      panelOpen={panelOpen}
+      onTogglePanel={() => setPanelOpen(!panelOpen)}
+      teacherOpen={teacherOpen}
+      onToggleTeacher={() => setTeacherOpen(!teacherOpen)}
+      chapters={chapterChoices}
+      chapter={currentChapter ? String(currentChapter.chapter.pdfPageNumber) : ""}
+      onChapter={value => scrollToPage(Number(value))}
+      tools={TOOLS}
+      tool={tool}
+      onTool={setTool}
+      colors={PEN_COLORS}
+      color={penColor}
+      onColor={setPenColor}
+      onUndo={() => undoOrRedo(true)}
+      onRedo={() => undoOrRedo(false)}
+      bookmarked={current?.bookmarked ?? false}
+      onBookmark={() => void toggleBookmark()}
+      onZoomStep={zoomStep}
+      zooms={zoomChoices}
+      zoom={String(zoom)}
+      onZoom={value => setZoom(value === "width" || value === "page" ? value : Number(value))}
+      fullscreen={fullscreen}
+      onFullscreen={() => void toggleFullscreen()}
+      pageLabel={labelOf(currentPage)}
+      pdfPage={currentPage}
+      pageCount={pageCount}
+      onPageInput={openPageByLabel}
+      onPreviousPage={() => scrollToPage(currentPage - columns)}
+      onNextPage={() => scrollToPage(currentPage + columns)}
+    />
+  );
+
   return (
-    <div className={"mx-app" + (fullscreen ? " mx-app--fullscreen" : "")}>
-      <header className="mx-toolbar">
-        <div className="mx-toolbar-group">
-          <button
-            type="button"
-            className={"mx-tool" + (panelOpen ? " mx-tool--active" : "")}
-            title="Seitenleiste ein-/ausblenden: Aufgaben, Inhalt, Lesezeichen, Vokabeln, Fortschritt"
-            onClick={() => setPanelOpen(!panelOpen)}
-          >
-            <Icon name="sidebar" />
-          </button>
-          <select
-            className="mx-chapter"
-            aria-label="Kapitel auswählen"
-            title="Zu einem Kapitel oder einer Lektion springen"
-            value={currentChapter ? String(currentChapter.chapter.pdfPageNumber) : ""}
-            onChange={event => scrollToPage(Number(event.target.value))}
-          >
-            {!currentChapter && <option value="">Kapitel wählen …</option>}
-            {chapters.map(({ chapter, depth }, index) => (
-              <option key={index} value={chapter.pdfPageNumber}>{(depth > 0 ? "  " : "") + chapter.title}</option>
-            ))}
-          </select>
-        </div>
-
-        <div className="mx-toolbar-group" role="toolbar" aria-label="Werkzeuge">
-          {TOOLS.map(item => (
-            <button
-              key={item.tool}
-              type="button"
-              className={"mx-tool" + (tool === item.tool ? " mx-tool--active" : "")}
-              title={item.label + " (Taste " + item.key + "): " + item.description
-                + (tool === item.tool ? ". Nochmal klicken oder Esc legt das Werkzeug ab." : "")}
-              aria-pressed={tool === item.tool}
-              onClick={() => setTool(tool === item.tool ? null : item.tool)}
-            >
-              <Icon name={item.icon} />
-            </button>
-          ))}
-          <span className="mx-separator" />
-          <span className="mx-colors" role="radiogroup" aria-label="Stiftfarbe">
-            {PEN_COLORS.map(color => (
-              <button
-                key={color.argb}
-                type="button"
-                role="radio"
-                aria-checked={penColor === color.argb}
-                className={"mx-color" + (penColor === color.argb ? " mx-color--active" : "")}
-                style={{ background: "#" + ((color.argb >>> 0) & 0xffffff).toString(16).padStart(6, "0") }}
-                title={"Farbe für Stift und Text: " + color.name}
-                onClick={() => setPenColor(color.argb)}
-              />
-            ))}
-          </span>
-          <span className="mx-separator" />
-          <button type="button" className="mx-tool" title="Rückgängig (Strg+Z)" onClick={() => undoOrRedo(true)}><Icon name="undo" /></button>
-          <button type="button" className="mx-tool" title="Wiederholen (Strg+Y)" onClick={() => undoOrRedo(false)}><Icon name="redo" /></button>
-        </div>
-
-        <div className="mx-toolbar-group">
-          <button
-            type="button"
-            className={"mx-tool" + (current?.bookmarked ? " mx-tool--active" : "")}
-            title={current?.bookmarked ? "Lesezeichen dieser Seite entfernen" : "Lesezeichen für diese Seite setzen"}
-            onClick={() => void toggleBookmark()}
-          >
-            <Icon name={current?.bookmarked ? "bookmarkFilled" : "bookmark"} />
-          </button>
-          <span className="mx-separator" />
-          <button type="button" className="mx-tool" title="Verkleinern" onClick={() => zoomStep(-1)}><Icon name="zoomOut" /></button>
-          <button type="button" className="mx-tool" title="Vergrößern" onClick={() => zoomStep(1)}><Icon name="zoomIn" /></button>
-          <select
-            className="mx-zoom"
-            aria-label="Seitengröße"
-            title="Seitengröße"
-            value={String(zoom)}
-            onChange={event => {
-              const value = event.target.value;
-              setZoom(value === "width" || value === "page" ? value : Number(value));
-            }}
-          >
-            <option value="width">Seitenbreite</option>
-            <option value="page">Ganze Seite</option>
-            {ZOOM_STEPS.map(step => <option key={step} value={step}>{Math.round(step * 100)} %</option>)}
-            {typeof zoom === "number" && !ZOOM_STEPS.includes(zoom) && <option value={zoom}>{Math.round(zoom * 100)} %</option>}
-          </select>
-          <button
-            type="button"
-            className={"mx-tool" + (fullscreen ? " mx-tool--active" : "")}
-            title={fullscreen ? "Vollbild verlassen" : "Vollbild: mehr Platz für Buch und Seitenleiste"}
-            onClick={() => void toggleFullscreen()}
-          >
-            <Icon name="fullscreen" />
-          </button>
-        </div>
-      </header>
+    <div ref={appRef} className={"mx-app mx-app--dock-" + dock + (fullscreen ? " mx-app--fullscreen" : "")}>
+      {dock !== "right" && toolbar}
 
       <div className="mx-body">
         {panelOpen && service && (
@@ -685,36 +735,30 @@ function MaestroApp() {
                 lessonNumber={lesson?.number ?? 0}
                 selectedExerciseId={selection?.page === currentPage ? selection.exerciseId : ""}
                 onSelectExercise={id => selectExercise(currentPage, selection?.exerciseId === id ? "" : id, true)}
-                onOpenPage={number => { scrollToPage(number); if (!fullscreen && viewer.width < 700) { setPanelOpen(false); } }}
+                onOpenPage={number => { scrollToPage(number); if (viewer.width < 600) { setPanelOpen(false); } }}
                 bookmarks={bookmarks}
                 service={service}
                 onPractiseVocabulary={() => teacher?.say(
                   "Frag mich bitte Vokabeln" + (lesson ? " aus Lektion " + lesson.number : "") + " ab. "
-                  + "[maestro_vocabulary_due: courseId=" + courseId + (lesson ? ", lessonNumber=" + lesson.number : "")
-                  + "; Ergebnisse mit maestro_vocabulary_review speichern]")}
+                  + "[Maestro: maestro_vocabulary_due mit courseId=" + courseId
+                  + (lesson ? ", lessonNumber=" + lesson.number : "")
+                  + "; Ergebnisse mit maestro_vocabulary_review speichern; Fragen und Rückmeldungen mit "
+                  + "maestro_reply (action=QUIZ) in die App schreiben]")}
               />
             </div>
-            <div
-              className="mx-splitter"
-              role="separator"
-              aria-orientation="vertical"
-              title="Breite der Seitenleiste ändern"
-              onPointerDown={startResize}
-            />
+            <div className="mx-splitter" role="separator" aria-orientation="vertical"
+              title="Breite der Seitenleiste ändern" onPointerDown={startResize} />
           </>
         )}
 
         <main className="mx-viewer" ref={viewerRef} onScroll={handleScroll}>
-          <div className="mx-strip" style={{ height: pageCount * slot + 2 * VIEWER_PADDING, width: stripWidth }}>
+          <div className="mx-strip" style={{ height: rowCount * row + 2 * VIEWER_PADDING, width: stripWidth }}>
             {slots.map(number => {
               const page = pages[number];
-              const top = VIEWER_PADDING + (number - 1) * slot;
+              const top = VIEWER_PADDING + rowOf(number) * row;
+              const left = rowLeft + ((number - 1) % columns) * (displayWidth + PAGE_GAP);
               return (
-                <div
-                  key={number}
-                  className="mx-slot"
-                  style={{ top, width: displayWidth, height: pageHeight, left: Math.max(VIEWER_PADDING, (stripWidth - displayWidth) / 2) }}
-                >
+                <div key={number} className="mx-slot" style={{ top, left, width: displayWidth, height: pageHeight }}>
                   {page ? (
                     <BookPageView
                       page={page}
@@ -741,63 +785,24 @@ function MaestroApp() {
             })}
           </div>
         </main>
+
+        {teacherOpen && (
+          <TeacherPanel
+            exercise={selectedExercise}
+            pageLabel={labelOf(contextPageNumber)}
+            exerciseActions={EXERCISE_ACTIONS}
+            pageActions={PAGE_ACTIONS}
+            messages={messages}
+            waiting={waiting}
+            status={status}
+            onAction={(action, withExercise) => void askTeacher(action, withExercise)}
+            onQuestion={question => void askQuestion(question)}
+          />
+        )}
       </div>
 
-      <footer className="mx-teacher">
-        <div className="mx-teacher-actions">
-          <span className="mx-teacher-label">
-            {selectedExercise ? "Aufgabe " + selectedExercise.number : "Lehrer"}
-          </span>
-          {selectedExercise && EXERCISE_ACTIONS.map(item => (
-            <button
-              key={item.action}
-              type="button"
-              className="mx-chip-button"
-              title={item.description}
-              onClick={() => void askTeacher(item.action, true)}
-            >
-              <Icon name={item.icon} size={16} /> {item.label}
-            </button>
-          ))}
-          {!selectedExercise && (
-            <span className="mx-muted mx-teacher-hint">Klick in eine Lücke oder wähle eine Aufgabe, dann hilft dir ChatGPT dabei.</span>
-          )}
-          <span className="mx-teacher-divider" />
-          {PAGE_ACTIONS.map(item => (
-            <Fragment key={item.action}>
-              <button
-                type="button"
-                className="mx-chip-button mx-chip-button--quiet"
-                title={item.label + ": " + item.description}
-                onClick={() => void askTeacher(item.action, false)}
-              >
-                <Icon name={item.icon} size={16} /> <span className="mx-chip-label">{item.label}</span>
-              </button>
-            </Fragment>
-          ))}
-        </div>
-        <nav className="mx-pager" aria-label="Seiten">
-          <span className="mx-status" role="status">{status}</span>
-          <button type="button" className="mx-flat" title="Vorherige Seite (Bild ↑)" onClick={() => scrollToPage(currentPage - 1)}>
-            <Icon name="previous" size={18} />
-          </button>
-          <label className="mx-page-label">
-            Buchseite
-            <input
-              className="mx-page-input"
-              aria-label="Buchseite"
-              value={pageInput}
-              onChange={event => setPageInput(event.target.value)}
-              onKeyDown={event => { if (event.key === "Enter") { submitPageInput(); } }}
-              onBlur={submitPageInput}
-            />
-          </label>
-          <span className="mx-muted">PDF-Seite {currentPage} von {pageCount}</span>
-          <button type="button" className="mx-flat" title="Nächste Seite (Bild ↓)" onClick={() => scrollToPage(currentPage + 1)}>
-            <Icon name="next" size={18} />
-          </button>
-        </nav>
-      </footer>
+      {dock === "right" && toolbar}
+      {dragging && <div className={"mx-dock-hint mx-dock-hint--" + dragging} aria-hidden="true" />}
     </div>
   );
 }

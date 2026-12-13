@@ -4,6 +4,7 @@ import type {
   BookmarkEntry,
   BookPage,
   ProgressReport,
+  TeacherMessage,
   VocabularyCard
 } from "../domain/book";
 import type { McpHostGateway } from "./McpHostGateway";
@@ -53,6 +54,10 @@ export class MaestroBookService {
     label: string
   ): Promise<{ bookmarked: boolean; bookmarks: BookmarkEntry[] }> {
     return this.gateway.callServerTool("maestro_app_toggle_bookmark", { courseId, pdfPageNumber, label });
+  }
+
+  public conversation(courseId: string): Promise<TeacherMessage[]> {
+    return this.gateway.callServerTool<TeacherMessage[]>("maestro_app_conversation", { courseId });
   }
 
   public progress(courseId: string): Promise<ProgressReport> {

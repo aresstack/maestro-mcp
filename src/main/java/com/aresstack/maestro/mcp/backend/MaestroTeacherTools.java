@@ -18,6 +18,7 @@ import com.aresstack.maestro.domain.exercise.MistakeCategory;
 import com.aresstack.maestro.domain.vocabulary.ReviewGrade;
 import com.aresstack.maestro.domain.vocabulary.VocabularyEntry;
 import com.aresstack.maestro.server.api.LearningApiMapper;
+import com.aresstack.maestro.mcp.app.MaestroAppOnlyToolMetaProvider;
 import com.aresstack.maestro.mcp.app.MaestroAppToolMetaProvider;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
@@ -98,6 +99,51 @@ public class MaestroTeacherTools {
         result.put("action", step.name());
         result.put("instructions", prompt.instructions());
         result.put("learningContext", prompt.learningContext());
+        result.put("reply", "Schreibe deine Antwort an den Lernenden mit maestro_reply (gleiche action, courseId, "
+                + "pdfPageNumber und exerciseId); die Maestro-App zeigt sie an. Im Chat genügt danach ein einziger "
+                + "kurzer Satz, z. B. „Meine Antwort steht in Maestro.“");
+        return toJson(result);
+    }
+
+    @McpTool(
+            name = "maestro_reply",
+            title = "Antwort in Maestro anzeigen",
+            description = "Show your reply to the learner inside the Maestro app. Use it for every reply to a learning "
+                    + "request (explanation, hint, check, solution, quiz question, dialog line, suggestion). The app is "
+                    + "the learner's main screen; afterwards write only one short sentence in the chat. Markdown with "
+                    + "**bold**, lists and short paragraphs is supported.",
+            metaProvider = MaestroAppToolMetaProvider.class
+    )
+    public String reply(
+            @McpToolParam(description = "Course identifier.") String courseId,
+            @McpToolParam(description = "The teaching action you answered, e.g. HINT or CHECK_ANSWER; QUESTION for "
+                    + "free questions.") String action,
+            @McpToolParam(description = "Your reply to the learner in German (Markdown).") String text,
+            @McpToolParam(required = false, description = "PDF page the reply refers to.") Integer pdfPageNumber,
+            @McpToolParam(required = false, description = "Exercise identifier the reply refers to.") String exerciseId,
+            @McpToolParam(required = false, description = "The learner's own question, if they asked one.")
+            String question) {
+
+        TutorAction step = TutorAction.valueOf(action.trim().toUpperCase(Locale.ROOT));
+        String asked = question == null || question.trim().isEmpty() ? step.label() : question.trim();
+        com.aresstack.maestro.domain.tutor.TutorMessage stored = tutor.recordReply(identity(), new TutorRequest(courseId,
+                pdfPageNumber == null ? 0 : pdfPageNumber, blankToNull(exerciseId), step, asked), text);
+        return toJson(mapper.message(stored));
+    }
+
+    @McpTool(
+            name = "maestro_app_conversation",
+            title = "Lehrer-Verlauf für die App laden",
+            description = "Nur für die Maestro-App: die letzten Fragen und Antworten des Lehrers.",
+            metaProvider = MaestroAppOnlyToolMetaProvider.class
+    )
+    public String conversation(@McpToolParam(description = "Kurs-ID.") String courseId) {
+        List<com.aresstack.maestro.domain.tutor.TutorMessage> history = tutor.history(identity(), courseId);
+        List<Map<String, Object>> result = new ArrayList<Map<String, Object>>();
+        for (com.aresstack.maestro.domain.tutor.TutorMessage message
+                : history.subList(Math.max(0, history.size() - 60), history.size())) {
+            result.add(mapper.message(message));
+        }
         return toJson(result);
     }
 

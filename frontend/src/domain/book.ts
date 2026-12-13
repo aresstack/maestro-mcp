@@ -160,6 +160,16 @@ export interface ProgressReport {
   suggestions: LearningSuggestion[];
 }
 
+/** Ein Eintrag im Verlauf des Lehrers. */
+export interface TeacherMessage {
+  role: "LEARNER" | "TEACHER";
+  text: string;
+  action: string;
+  pdfPageNumber: number;
+  exerciseId: string | null;
+  createdAtEpochMillis: number;
+}
+
 /** Die Unterrichtsschritte, die ChatGPT als Lehrer über maestro_teach vorbereitet. */
 export type TeachingAction =
   | "EXPLAIN_EXERCISE"
@@ -171,7 +181,8 @@ export type TeachingAction =
   | "QUIZ"
   | "DIALOG"
   | "GRAMMAR_REVIEW"
-  | "SUGGEST_ACTIVITY";
+  | "SUGGEST_ACTIVITY"
+  | "QUESTION";
 
 export const MISTAKE_LABELS: Record<string, string> = {
   GRAMMAR: "Grammatik",

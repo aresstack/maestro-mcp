@@ -91,11 +91,12 @@ Audio metadata is available through the shared core. Audio playback in the React
 | `maestro_search_lesson_content` | Search indexed lesson content and return original PDF locations |
 | `maestro_teach` | Unterrichtsschritt für ChatGPT als Lehrer vorbereiten (Regeln und Lernkontext) |
 | `maestro_record_evaluation` | Bewertung von ChatGPT speichern |
+| `maestro_reply` | Antwort des Lehrers in der App anzeigen; im Chat steht danach nur ein kurzer Satz |
 | `maestro_open_page`, `maestro_write_answer` | Buchseite mit Lücken lesen, Antwort in eine Lücke schreiben |
 | `maestro_progress` | Lernfortschritt und Vorschläge |
 | `maestro_vocabulary_due`, `maestro_vocabulary_review`, `maestro_vocabulary_add` | Vokabeltrainer |
 
-Nur für die App (für ChatGPT unsichtbar): `maestro_app_outline`, `maestro_app_page` (Seitenbild mit Lücken und
+Nur für die App (für ChatGPT unsichtbar): `maestro_app_conversation` (Lehrer-Verlauf), `maestro_app_outline`, `maestro_app_page` (Seitenbild mit Lücken und
 Markierungen), `maestro_app_save_answer`, `maestro_app_save_annotations`, `maestro_app_toggle_bookmark`.
 
 ## Oberfläche
@@ -107,7 +108,7 @@ im Vollbild ist sie dauerhaft sichtbar, im Chat legt sie sich über die Seite. D
 Unterrichtswünsche (Erklären, Hinweis, Prüfen, Fehler erklären, Beispiel, Lösung, Abfragen, Dialog, Grammatik,
 Was als Nächstes?) als Nachricht an ChatGPT; der Lernstand wird bei jedem Seiten- oder Aufgabenwechsel übertragen.
 
-The UI resource is `ui://maestro/home-v8`, referenced by the MCP launch tool `open_maestro_v8`.
+The UI resource is `ui://maestro/home-v9`, referenced by the MCP launch tool `open_maestro_v9`.
 
 ## Security and service configuration
 

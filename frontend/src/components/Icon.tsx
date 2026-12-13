@@ -5,7 +5,8 @@ export type IconName =
   | "sidebar" | "hand" | "pen" | "marker" | "text" | "comment" | "cover" | "eraser"
   | "undo" | "redo" | "bookmark" | "bookmarkFilled" | "zoomIn" | "zoomOut" | "fullscreen"
   | "previous" | "next" | "check" | "hint" | "explain" | "solution" | "example" | "quiz"
-  | "dialog" | "grammar" | "compass" | "list" | "contents" | "cards" | "chart" | "close";
+  | "dialog" | "grammar" | "compass" | "list" | "contents" | "cards" | "chart" | "close"
+  | "pageSize" | "up" | "down" | "send";
 
 const PATHS: Record<IconName, string> = {
   sidebar: "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M9 4v16",
@@ -38,7 +39,11 @@ const PATHS: Record<IconName, string> = {
   contents: "M4 6h1 M8 6h12 M4 10h1 M11 10h9 M4 14h1 M8 14h12 M4 18h1 M11 18h9",
   cards: "M7 4h12v14H7z M4 7v13h12",
   chart: "M4 20V10 M10 20V4 M16 20v-7 M21 20H3",
-  close: "M6 6l12 12 M18 6L6 18"
+  close: "M6 6l12 12 M18 6L6 18",
+  pageSize: "M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M3 9l-1.5 3L3 15 M21 9l1.5 3L21 15",
+  up: "M5 15l7-7 7 7",
+  down: "M5 9l7 7 7-7",
+  send: "M4 12l16-8-6 16-3-7z M11 13l9-9"
 };
 
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {

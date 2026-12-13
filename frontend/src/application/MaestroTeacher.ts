@@ -11,7 +11,8 @@ const ACTION_REQUESTS: Record<TeachingAction, string> = {
   QUIZ: "Frag mich bitte zu dieser Seite ab.",
   DIALOG: "Übe bitte mit mir einen Dialog zum Thema der Lektion.",
   GRAMMAR_REVIEW: "Wiederhole bitte die Grammatik dieser Lektion mit mir.",
-  SUGGEST_ACTIVITY: "Was soll ich als Nächstes lernen?"
+  SUGGEST_ACTIVITY: "Was soll ich als Nächstes lernen?",
+  QUESTION: "Ich habe eine Frage."
 };
 
 /**
@@ -71,9 +72,29 @@ export class MaestroTeacher {
     const subject = exercise
       ? "Aufgabe " + exercise.number + " („" + exercise.heading + "“) auf Buchseite " + pageLabel
       : "Buchseite " + pageLabel;
-    const technical = "[maestro_teach: action=" + action + ", courseId=" + page.courseId
-      + ", pdfPageNumber=" + page.pdfPageNumber + (exercise ? ", exerciseId=" + exercise.id : "") + "]";
-    await this.gateway.sendMessage(ACTION_REQUESTS[action] + " – " + subject + "\n" + technical);
+    await this.gateway.sendMessage(ACTION_REQUESTS[action] + " – " + subject + "\n"
+      + MaestroTeacher.instruction(action, page, exercise, false));
+  }
+
+  /**
+   * Eine eigene Frage des Lernenden aus der App an ChatGPT weitergeben.
+   */
+  public async askQuestion(question: string, page: BookPage, exercise: PageExercise | null): Promise<void> {
+    await this.gateway.sendMessage(question + "\n" + MaestroTeacher.instruction("QUESTION", page, exercise, true));
+  }
+
+  /**
+   * Technischer Hinweis für ChatGPT: Unterricht mit maestro_teach vorbereiten, die Antwort mit maestro_reply in
+   * die App schreiben und im Chat nur kurz bestätigen.
+   */
+  private static instruction(action: TeachingAction, page: BookPage, exercise: PageExercise | null,
+                             withQuestion: boolean): string {
+    const target = "courseId=" + page.courseId + ", pdfPageNumber=" + page.pdfPageNumber
+      + (exercise ? ", exerciseId=" + exercise.id : "");
+    return "[Maestro: maestro_teach mit action=" + action + ", " + target
+      + (withQuestion ? ", message=<Frage oben>" : "")
+      + "; Antwort mit maestro_reply (action=" + action + ", " + target
+      + (withQuestion ? ", question=<Frage oben>" : "") + ") in die App schreiben, im Chat nur ein kurzer Satz]";
   }
 
   public async say(text: string): Promise<void> {
