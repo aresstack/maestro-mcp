@@ -223,6 +223,28 @@ button:disabled {
   padding-left: 22px;
 }
 
+.mx-menu-item svg {
+  margin-right: 6px;
+  vertical-align: -3px;
+}
+
+.mx-menu-colors {
+  border-top: 1px solid var(--mx-border);
+  margin-top: 4px;
+  padding: 8px 10px 4px;
+}
+
+/* Kompakte Werkzeugleiste (Handy, Tablet hochkant): eine Zeile, nichts bricht um. */
+.mx-toolbar--compact {
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: 3px 6px;
+}
+
+.mx-toolbar--compact .mx-page-input {
+  width: 40px;
+}
+
 .mx-menu-item:hover,
 .mx-menu-item--active {
   background: var(--mx-accent-soft);

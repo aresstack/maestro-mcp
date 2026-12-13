@@ -22,6 +22,8 @@ export interface MenuChoice {
 
 interface ToolbarProps {
   dock: Dock;
+  /** Wenig Platz (Handy, Tablet hochkant): alles in einer Zeile, Werkzeuge und Selteneres in Aufklappmenüs. */
+  compact: boolean;
   onDockDrag: (event: ReactPointerEvent<HTMLButtonElement>) => void;
   panelOpen: boolean;
   onTogglePanel: () => void;
@@ -68,6 +70,88 @@ export function Toolbar(props: ToolbarProps) {
       props.onPageInput(pageText.trim());
     }
   };
+
+  const pager = (
+    <div className={"mx-pager" + (vertical ? " mx-pager--vertical" : "")} aria-label="Seiten">
+      <ToolButton icon={vertical ? "up" : "previous"} onClick={props.onPreviousPage} title="Vorherige Seite (Bild ↑)" />
+      <input
+        className="mx-page-input"
+        aria-label="Buchseite"
+        title={"Buchseite " + props.pageLabel + " · PDF-Seite " + props.pdfPage + " von " + props.pageCount
+          + " – Buchseite eingeben und Enter drücken"}
+        value={pageText}
+        onChange={event => setPageText(event.target.value)}
+        onKeyDown={event => { if (event.key === "Enter") { submitPage(); } }}
+        onBlur={submitPage}
+      />
+      {!vertical && !props.compact && <span className="mx-muted mx-page-total">von {props.pageCount}</span>}
+      <ToolButton icon={vertical ? "down" : "next"} onClick={props.onNextPage} title="Nächste Seite (Bild ↓)" />
+    </div>
+  );
+
+  if (props.compact) {
+    const current = props.tools.find(item => item.tool === props.tool);
+    return (
+      <header className="mx-toolbar mx-toolbar--top mx-toolbar--compact" role="toolbar" aria-label="Werkzeugleiste">
+        <ToolButton icon="sidebar" active={props.panelOpen} onClick={props.onTogglePanel}
+          title="Seitenleiste: Aufgaben, Lehrer, Inhalt, Lesezeichen, Vokabeln, Fortschritt" />
+        <ToolButton icon="fullscreen" active={props.fullscreen} onClick={props.onFullscreen}
+          title={props.fullscreen ? "Vollbild verlassen" : "Vollbild: das Buch füllt das ganze Fenster"} />
+        <MenuButton icon="contents" title="Kapitel auswählen" choices={props.chapters} value={props.chapter}
+          onChoose={props.onChapter} dock="top" />
+        <Popover icon={current ? current.icon : "pen"} title="Werkzeug und Farbe" active={current !== undefined}>
+          {close => (
+            <>
+              {props.tools.map(item => (
+                <button key={item.tool} type="button"
+                  className={"mx-menu-item" + (props.tool === item.tool ? " mx-menu-item--active" : "")}
+                  onClick={() => { props.onTool(props.tool === item.tool ? null : item.tool); close(); }}>
+                  <Icon name={item.icon} size={16} /> {item.label}
+                </button>
+              ))}
+              {props.tool !== null && (
+                <button type="button" className="mx-menu-item" onClick={() => { props.onTool(null); close(); }}>
+                  <Icon name="hand" size={16} /> Werkzeug ablegen
+                </button>
+              )}
+              <div className="mx-menu-colors">{colorButtons(props)}</div>
+            </>
+          )}
+        </Popover>
+        <ToolButton icon="undo" onClick={props.onUndo} title="Rückgängig (Strg+Z)" />
+        <ToolButton icon="redo" onClick={props.onRedo} title="Wiederholen (Strg+Y)" />
+        <Popover icon="more" title="Weitere Funktionen">
+          {close => (
+            <>
+              <button type="button" className="mx-menu-item" onClick={() => { props.onBookmark(); close(); }}>
+                <Icon name={props.bookmarked ? "bookmarkFilled" : "bookmark"} size={16} />
+                {props.bookmarked ? " Lesezeichen entfernen" : " Lesezeichen setzen"}
+              </button>
+              <button type="button" className="mx-menu-item" onClick={() => { props.onSync(); close(); }}>
+                <Icon name="sync" size={16} /> {props.syncing ? "Abgleich mit Hueber läuft …" : "Mit Hueber abgleichen"}
+              </button>
+              <button type="button" className="mx-menu-item" onClick={() => props.onZoomStep(1)}>
+                <Icon name="zoomIn" size={16} /> Vergrößern
+              </button>
+              <button type="button" className="mx-menu-item" onClick={() => props.onZoomStep(-1)}>
+                <Icon name="zoomOut" size={16} /> Verkleinern
+              </button>
+              {props.zooms.map(choice => (
+                <button key={choice.value} type="button"
+                  className={"mx-menu-item mx-menu-item--indent"
+                    + (choice.value === props.zoom ? " mx-menu-item--active" : "")}
+                  onClick={() => { props.onZoom(choice.value); close(); }}>
+                  {choice.label}
+                </button>
+              ))}
+            </>
+          )}
+        </Popover>
+        <span className="mx-toolbar-spacer" />
+        {pager}
+      </header>
+    );
+  }
 
   return (
     <header className={"mx-toolbar mx-toolbar--" + props.dock} role="toolbar" aria-label="Werkzeugleiste">
@@ -119,20 +203,7 @@ export function Toolbar(props: ToolbarProps) {
       </Group>
 
       <Group vertical={vertical}>
-        <span className="mx-colors" role="radiogroup" aria-label="Stiftfarbe">
-          {props.colors.map(color => (
-            <button
-              key={color.argb}
-              type="button"
-              role="radio"
-              aria-checked={props.color === color.argb}
-              className={"mx-color" + (props.color === color.argb ? " mx-color--active" : "")}
-              style={{ background: "#" + ((color.argb >>> 0) & 0xffffff).toString(16).padStart(6, "0") }}
-              title={"Farbe für Stift und Text: " + color.name}
-              onClick={() => props.onColor(color.argb)}
-            />
-          ))}
-        </span>
+        {colorButtons(props)}
       </Group>
 
       <Group vertical={vertical}>
@@ -166,23 +237,74 @@ export function Toolbar(props: ToolbarProps) {
 
       <span className="mx-toolbar-spacer" />
 
-      <div className={"mx-pager" + (vertical ? " mx-pager--vertical" : "")} aria-label="Seiten">
-        <ToolButton icon={vertical ? "up" : "previous"} onClick={props.onPreviousPage} title="Vorherige Seite (Bild ↑)" />
-        <input
-          className="mx-page-input"
-          aria-label="Buchseite"
-          title={"Buchseite " + props.pageLabel + " · PDF-Seite " + props.pdfPage + " von " + props.pageCount
-            + " – Buchseite eingeben und Enter drücken"}
-          value={pageText}
-          onChange={event => setPageText(event.target.value)}
-          onKeyDown={event => { if (event.key === "Enter") { submitPage(); } }}
-          onBlur={submitPage}
-        />
-        {!vertical && <span className="mx-muted mx-page-total">von {props.pageCount}</span>}
-        <ToolButton icon={vertical ? "down" : "next"} onClick={props.onNextPage} title="Nächste Seite (Bild ↓)" />
-      </div>
+      {pager}
 
     </header>
+  );
+}
+
+function colorButtons(props: ToolbarProps) {
+  return (
+    <span className="mx-colors" role="radiogroup" aria-label="Stiftfarbe">
+      {props.colors.map(color => (
+        <button
+          key={color.argb}
+          type="button"
+          role="radio"
+          aria-checked={props.color === color.argb}
+          className={"mx-color" + (props.color === color.argb ? " mx-color--active" : "")}
+          style={{ background: "#" + ((color.argb >>> 0) & 0xffffff).toString(16).padStart(6, "0") }}
+          title={"Farbe für Stift und Text: " + color.name}
+          onClick={() => props.onColor(color.argb)}
+        />
+      ))}
+    </span>
+  );
+}
+
+/**
+ * Symbol, das ein kleines Menü unter sich aufklappt; für die kompakte Werkzeugleiste.
+ */
+function Popover({ icon, title, active = false, children }: {
+  icon: IconName; title: string; active?: boolean; children: (close: () => void) => ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState<{ top: number; left?: number; right?: number }>({ top: 0 });
+  const container = useRef<HTMLDivElement | null>(null);
+
+  const toggle = () => {
+    const rect = container.current?.getBoundingClientRect();
+    if (!open && rect) {
+      // In der rechten Hälfte rechtsbündig aufklappen, damit das Menü im Fenster bleibt.
+      setPosition(rect.left > window.innerWidth / 2
+        ? { top: rect.bottom + 6, right: Math.max(6, window.innerWidth - rect.right) }
+        : { top: rect.bottom + 6, left: rect.left });
+    }
+    setOpen(!open);
+  };
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const close = (event: PointerEvent) => {
+      if (container.current && !container.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", close);
+    return () => window.removeEventListener("pointerdown", close);
+  }, [open]);
+
+  return (
+    <div className="mx-menu-anchor" ref={container}>
+      <ToolButton icon={icon} title={title} active={open || active} onClick={toggle} />
+      {open && (
+        <div className="mx-menu" role="menu" style={position}>
+          {children(() => setOpen(false))}
+        </div>
+      )}
+    </div>
   );
 }
 

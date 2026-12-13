@@ -74,6 +74,8 @@ const SYNC_INTERVAL = 6000;
 /** So lange nach einer eigenen Eingabe gilt der Wert in der App, damit ältere Serverstände ihn nicht überschreiben. */
 const LOCAL_EDIT_GRACE = 8000;
 const CSS_PIXELS_PER_POINT = 96 / 72;
+/** Unter dieser Breite (Handy, Tablet hochkant) passt die Werkzeugleiste kompakt in eine Zeile. */
+const COMPACT_WIDTH = 900;
 const LAST_PAGE_KEY = "maestro.lastPdfPage";
 const ZOOM_KEY = "maestro.zoom";
 const PANEL_KEY = "maestro.panel";
@@ -164,6 +166,7 @@ function MaestroApp() {
   const [zoom, setZoom] = useState<ZoomMode>(readZoom);
   const [dock, setDock] = useState<Dock>(readDock);
   const [dragging, setDragging] = useState<Dock | null>(null);
+  const [compact, setCompact] = useState(window.innerWidth < COMPACT_WIDTH);
   const [panelOpen, setPanelOpen] = useState(read(PANEL_KEY) === "open");
   const [panelWidth, setPanelWidth] = useState(Math.max(260, Math.min(460, Number(read(PANEL_WIDTH_KEY)) || 300)));
   const [panelTab, setPanelTab] = useState<PanelTab>("exercises");
@@ -245,6 +248,14 @@ function MaestroApp() {
       } : null)
     } } }).catch(() => undefined);
   }, [app, isConnected]);
+
+  useEffect(() => {
+    const update = () => setCompact(window.innerWidth < COMPACT_WIDTH);
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  // Die kompakte Leiste steht immer oben, damit dem Buch die volle Breite bleibt.
+  const layoutDock: Dock = compact ? "top" : dock;
 
   useEffect(() => { remember(ZOOM_KEY, String(zoom)); }, [zoom]);
   useEffect(() => { remember(PANEL_KEY, panelOpen ? "open" : "closed"); }, [panelOpen]);
@@ -844,7 +855,8 @@ function MaestroApp() {
 
   const toolbar = (
     <Toolbar
-      dock={dock}
+      dock={layoutDock}
+      compact={compact}
       onDockDrag={startDockDrag}
       panelOpen={panelOpen}
       onTogglePanel={() => setPanelOpen(!panelOpen)}
@@ -879,9 +891,9 @@ function MaestroApp() {
   );
 
   return (
-    <div ref={appRef} className={"mx-app mx-app--dock-" + dock + (fullscreen ? " mx-app--fullscreen" : "")}
+    <div ref={appRef} className={"mx-app mx-app--dock-" + layoutDock + (fullscreen ? " mx-app--fullscreen" : "")}
       style={bottomInset > 0 ? { paddingBottom: bottomInset } : undefined}>
-      {dock !== "right" && toolbar}
+      {layoutDock !== "right" && toolbar}
 
       <div className="mx-body">
         {panelOpen && service && (
@@ -969,7 +981,7 @@ function MaestroApp() {
 
       </div>
 
-      {dock === "right" && toolbar}
+      {layoutDock === "right" && toolbar}
       {dragging && <div className={"mx-dock-hint mx-dock-hint--" + dragging} aria-hidden="true" />}
     </div>
   );
