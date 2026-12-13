@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Maestro-Diagnose</title>
+  <style>
+    body { margin: 0; padding: 16px; font: 15px/1.45 system-ui, sans-serif; background: #f6f4ef; color: #1f2933; }
+    h1 { margin: 0 0 8px; font-size: 20px; }
+    .ok { color: #2e8b57; }
+    .fail { color: #c0392b; }
+    .wait { color: #9c7026; }
+    li { margin: 4px 0; }
+    code { font-size: 12px; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <!-- Diese Zeile erscheint ohne JavaScript: Sieht man sie, kann das Gerät die Oberfläche grundsätzlich anzeigen. -->
+  <h1 class="ok">Maestro-Diagnose: Oberfläche geladen ✓</h1>
+  <ol id="steps"></ol>
+  <script>
+    (function () {
+      var steps = document.getElementById("steps");
+      var report = {};
+      function step(key, text, state) {
+        report[key] = text;
+        var item = document.getElementById("s-" + key) || document.createElement("li");
+        item.id = "s-" + key;
+        item.className = state;
+        item.textContent = text;
+        steps.appendChild(item);
+      }
+      function safe(fn) { try { return fn(); } catch (e) { return "Fehler: " + e; } }
+
+      step("script", "JavaScript läuft", "ok");
+      step("device", "Gerät: " + navigator.userAgent, "ok");
+      step("size", "Fenster: " + window.innerWidth + " × " + window.innerHeight + " px, Pixeldichte "
+        + (window.devicePixelRatio || 1), "ok");
+      step("embedded", "Eingebettet: " + (window.parent !== window ? "ja" : "nein")
+        + ", window.openai: " + (typeof window.openai !== "undefined" ? "vorhanden" : "fehlt"), "ok");
+      step("storage", "Lokaler Speicher: " + safe(function () {
+        window.localStorage.setItem("maestro.diagnose", "1");
+        return "nutzbar";
+      }), "ok");
+
+      // Verbindung zu ChatGPT nach dem Standard für MCP-Apps (JSON-RPC über postMessage).
+      var nextId = 1;
+      var pending = {};
+      function request(method, params) {
+        return new Promise(function (resolve, reject) {
+          var id = nextId++;
+          pending[id] = { resolve: resolve, reject: reject };
+          window.parent.postMessage({ jsonrpc: "2.0", id: id, method: method, params: params }, "*");
+          setTimeout(function () {
+            if (pending[id]) {
+              delete pending[id];
+              reject(new Error("keine Antwort nach 10 s"));
+            }
+          }, 10000);
+        });
+      }
+      window.addEventListener("message", function (event) {
+        var message = event.data;
+        if (message && message.jsonrpc === "2.0" && message.id && pending[message.id]) {
+          var entry = pending[message.id];
+          delete pending[message.id];
+          if (message.error) {
+            entry.reject(new Error(JSON.stringify(message.error)));
+          } else {
+            entry.resolve(message.result);
+          }
+        }
+      });
+
+      step("handshake", "Verbindung zu ChatGPT wird aufgebaut …", "wait");
+      request("ui/initialize", {
+        protocolVersion: "2026-01-26",
+        appInfo: { name: "Maestro-Diagnose", version: "1" },
+        appCapabilities: {}
+      }).then(function (result) {
+        step("handshake", "Verbindung zu ChatGPT steht (" + (result && result.hostInfo
+          ? result.hostInfo.name + " " + result.hostInfo.version : "unbekannter Gastgeber") + ", Protokoll "
+          + (result && result.protocolVersion) + ", Anzeige " + (result && result.hostContext
+          ? result.hostContext.displayMode + ", Plattform " + result.hostContext.platform : "?") + ")", "ok");
+        window.parent.postMessage({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} }, "*");
+        step("tool", "Werkzeugaufruf wird geprüft …", "wait");
+        return request("tools/call", { name: "maestro_diagnose_report", arguments: { report: report } });
+      }).then(function () {
+        step("tool", "Werkzeugaufruf funktioniert, Bericht ist auf dem Server angekommen", "ok");
+      }).catch(function (error) {
+        var key = report.handshake && report.handshake.indexOf("steht") > 0 ? "tool" : "handshake";
+        step(key, (key === "tool" ? "Werkzeugaufruf" : "Verbindung zu ChatGPT") + " fehlgeschlagen: " + error.message,
+          "fail");
+      });
+    })();
+  </script>
+</body>
+</html>

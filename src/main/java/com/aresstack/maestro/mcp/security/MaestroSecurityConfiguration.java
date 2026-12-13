@@ -45,7 +45,7 @@ public class MaestroSecurityConfiguration {
         // Match the MCP endpoint at the application root and protect the REST API.
         registration.addUrlPatterns("", "/api/v1", "/api/v1/*");
         registration.setName("maestroMcpAuthorizationFilter");
-        registration.setOrder(Ordered.HIGHEST_PRECEDENCE);
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 10);
         registration.setAsyncSupported(true);
 
         return registration;
