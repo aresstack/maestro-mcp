@@ -78,7 +78,6 @@ const LAST_PAGE_KEY = "maestro.lastPdfPage";
 const ZOOM_KEY = "maestro.zoom";
 const PANEL_KEY = "maestro.panel";
 const PANEL_WIDTH_KEY = "maestro.panelWidth";
-const TEACHER_KEY = "maestro.teacher";
 const DOCK_KEY = "maestro.dock";
 
 function read(key: string): string | null {
@@ -168,7 +167,6 @@ function MaestroApp() {
   const [panelOpen, setPanelOpen] = useState(read(PANEL_KEY) === "open");
   const [panelWidth, setPanelWidth] = useState(Math.max(260, Math.min(460, Number(read(PANEL_WIDTH_KEY)) || 300)));
   const [panelTab, setPanelTab] = useState<PanelTab>("exercises");
-  const [teacherOpen, setTeacherOpen] = useState(read(TEACHER_KEY) !== "closed");
   const [messages, setMessages] = useState<TeacherMessage[]>([]);
   const [waiting, setWaiting] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -251,7 +249,6 @@ function MaestroApp() {
   useEffect(() => { remember(ZOOM_KEY, String(zoom)); }, [zoom]);
   useEffect(() => { remember(PANEL_KEY, panelOpen ? "open" : "closed"); }, [panelOpen]);
   useEffect(() => { remember(PANEL_WIDTH_KEY, String(panelWidth)); }, [panelWidth]);
-  useEffect(() => { remember(TEACHER_KEY, teacherOpen ? "open" : "closed"); }, [teacherOpen]);
   useEffect(() => { remember(DOCK_KEY, dock); }, [dock]);
 
   // Kurs, Buchaufbau und Lehrer-Verlauf laden.
@@ -633,7 +630,8 @@ function MaestroApp() {
     }
     try {
       await flushSaves();
-      setTeacherOpen(true);
+      setPanelOpen(true);
+      setPanelTab("teacher");
       const baseline = await replyBaseline();
       await teacher.ask(action, contextPage, labelOf(contextPage.pdfPageNumber), withExercise ? selectedExercise : null);
       void awaitReply(baseline);
@@ -850,8 +848,6 @@ function MaestroApp() {
       onDockDrag={startDockDrag}
       panelOpen={panelOpen}
       onTogglePanel={() => setPanelOpen(!panelOpen)}
-      teacherOpen={teacherOpen}
-      onToggleTeacher={() => setTeacherOpen(!teacherOpen)}
       chapters={chapterChoices}
       chapter={currentChapter ? String(currentChapter.chapter.pdfPageNumber) : ""}
       onChapter={value => scrollToPage(Number(value))}
@@ -908,6 +904,19 @@ function MaestroApp() {
                   + (lesson ? ", lessonNumber=" + lesson.number : "")
                   + "; Ergebnisse mit maestro_vocabulary_review speichern; Fragen und Rückmeldungen mit "
                   + "maestro_reply (action=QUIZ) in die App schreiben]")}
+                teacher={
+                  <TeacherPanel
+                    exercise={selectedExercise}
+                    pageLabel={labelOf(contextPageNumber)}
+                    exerciseActions={EXERCISE_ACTIONS}
+                    pageActions={PAGE_ACTIONS}
+                    messages={messages}
+                    waiting={waiting}
+                    status={status}
+                    onAction={(action, withExercise) => void askTeacher(action, withExercise)}
+                    onQuestion={question => void askQuestion(question)}
+                  />
+                }
               />
             </div>
             <div className="mx-splitter" role="separator" aria-orientation="vertical"
@@ -915,6 +924,9 @@ function MaestroApp() {
           </>
         )}
 
+        {status && !(panelOpen && panelTab === "teacher") && (
+          <div className="mx-toast" role="status" onClick={() => setStatus("")}>{status}</div>
+        )}
         <main className="mx-viewer" ref={viewerRef} onScroll={handleScroll}>
           <div className="mx-strip" style={{ height: rowCount * row + 2 * VIEWER_PADDING, width: stripWidth }}>
             {slots.map(number => {
@@ -955,19 +967,6 @@ function MaestroApp() {
           </div>
         </main>
 
-        {teacherOpen && (
-          <TeacherPanel
-            exercise={selectedExercise}
-            pageLabel={labelOf(contextPageNumber)}
-            exerciseActions={EXERCISE_ACTIONS}
-            pageActions={PAGE_ACTIONS}
-            messages={messages}
-            waiting={waiting}
-            status={status}
-            onAction={(action, withExercise) => void askTeacher(action, withExercise)}
-            onQuestion={question => void askQuestion(question)}
-          />
-        )}
       </div>
 
       {dock === "right" && toolbar}

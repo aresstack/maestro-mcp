@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import type {
   BookmarkEntry,
   BookOutline,
@@ -12,10 +13,11 @@ import type { MaestroBookService } from "../infrastructure/MaestroBookService";
 import { Icon } from "./Icon";
 import type { IconName } from "./Icon";
 
-export type PanelTab = "exercises" | "contents" | "bookmarks" | "vocabulary" | "progress";
+export type PanelTab = "exercises" | "teacher" | "contents" | "bookmarks" | "vocabulary" | "progress";
 
 const TABS: Array<{ id: PanelTab; label: string; icon: IconName }> = [
   { id: "exercises", label: "Aufgaben", icon: "list" },
+  { id: "teacher", label: "Lehrer", icon: "dialog" },
   { id: "contents", label: "Inhalt", icon: "contents" },
   { id: "bookmarks", label: "Lesezeichen", icon: "bookmark" },
   { id: "vocabulary", label: "Vokabeln", icon: "cards" },
@@ -41,10 +43,13 @@ interface SidePanelProps {
   bookmarks: BookmarkEntry[];
   service: MaestroBookService;
   onPractiseVocabulary: () => void;
+  /** Der Lehrer-Chat; er füllt den Tab „Lehrer“ ganz aus. */
+  teacher: ReactNode;
 }
 
 /**
- * Die Seitenleiste wie im Swing-Programm: Aufgaben der Seite, Inhalt, Lesezeichen, Vokabeltrainer, Fortschritt.
+ * Die Seitenleiste wie im Swing-Programm: Aufgaben der Seite, Lehrer, Inhalt, Lesezeichen, Vokabeltrainer,
+ * Fortschritt.
  */
 export function SidePanel(props: SidePanelProps) {
   return (
@@ -65,7 +70,8 @@ export function SidePanel(props: SidePanelProps) {
           </button>
         ))}
       </div>
-      <div className="mx-panel-body">
+      {props.tab === "teacher" && props.teacher}
+      <div className="mx-panel-body" hidden={props.tab === "teacher"}>
         {props.tab === "exercises" && <ExercisesPanel {...props} />}
         {props.tab === "contents" && <ContentsPanel {...props} />}
         {props.tab === "bookmarks" && <BookmarksPanel {...props} />}

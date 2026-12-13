@@ -25,8 +25,6 @@ interface ToolbarProps {
   onDockDrag: (event: ReactPointerEvent<HTMLButtonElement>) => void;
   panelOpen: boolean;
   onTogglePanel: () => void;
-  teacherOpen: boolean;
-  onToggleTeacher: () => void;
   chapters: MenuChoice[];
   chapter: string;
   onChapter: (value: string) => void;
@@ -84,10 +82,10 @@ export function Toolbar(props: ToolbarProps) {
 
       <Group vertical={vertical}>
         {/* Ganz vorn, weil ChatGPT die Leiste in der eingebetteten Ansicht auf dem Handy unten abschneidet. */}
+        <ToolButton icon="sidebar" active={props.panelOpen} onClick={props.onTogglePanel}
+          title="Seitenleiste: Aufgaben, Lehrer, Inhalt, Lesezeichen, Vokabeln, Fortschritt" />
         <ToolButton icon="fullscreen" active={props.fullscreen} onClick={props.onFullscreen}
           title={props.fullscreen ? "Vollbild verlassen" : "Vollbild: das Buch füllt das ganze Fenster"} />
-        <ToolButton icon="sidebar" active={props.panelOpen} onClick={props.onTogglePanel}
-          title="Seitenleiste: Aufgaben, Inhalt, Lesezeichen, Vokabeln, Fortschritt" />
         {vertical ? (
           <MenuButton icon="contents" title="Kapitel auswählen" choices={props.chapters} value={props.chapter}
             onChoose={props.onChapter} dock={props.dock} />
@@ -184,10 +182,6 @@ export function Toolbar(props: ToolbarProps) {
         <ToolButton icon={vertical ? "down" : "next"} onClick={props.onNextPage} title="Nächste Seite (Bild ↓)" />
       </div>
 
-      <Group vertical={vertical}>
-        <ToolButton icon="dialog" active={props.teacherOpen} onClick={props.onToggleTeacher}
-          title="Lehrer: Erklärungen, Hinweise und Prüfungen von ChatGPT direkt in Maestro" />
-      </Group>
     </header>
   );
 }

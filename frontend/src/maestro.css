@@ -784,14 +784,29 @@ button:disabled {
 }
 
 /* Lehrer: rechts neben dem Buch, wie im Swing-Programm */
+/* Der Lehrer füllt den Tab „Lehrer“ der Seitenleiste. */
 .mx-teacher-panel {
   display: flex;
-  width: 340px;
-  flex: 0 0 340px;
+  flex: 1 1 auto;
   min-height: 0;
   flex-direction: column;
-  border-left: 1px solid var(--mx-border);
+  border-top: 1px solid var(--mx-border);
   background: var(--mx-surface);
+}
+
+.mx-toast {
+  position: absolute;
+  z-index: 12;
+  left: 50%;
+  bottom: 16px;
+  max-width: min(560px, 90%);
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: rgba(31, 41, 51, 0.92);
+  color: #ffffff;
+  font-size: 13px;
+  cursor: pointer;
 }
 
 .mx-teacher-head {
@@ -984,24 +999,16 @@ button:disabled {
   text-align: center;
 }
 
-/* Schmale Darstellung im Chat: Seitenleiste und Lehrer legen sich über das Buch. */
+/* Schmale Darstellung: Die Seitenleiste legt sich über das Buch und lässt sich wieder schließen. */
 @media (max-width: 860px) {
-  .mx-panel-frame,
-  .mx-teacher-panel {
+  .mx-panel-frame {
     position: absolute;
     z-index: 10;
     top: 0;
     bottom: 0;
-    box-shadow: 0 0 18px rgba(0, 0, 0, 0.18);
-  }
-
-  .mx-panel-frame {
     left: 0;
-  }
-
-  .mx-teacher-panel {
-    right: 0;
-    width: min(340px, 90%);
+    max-width: 92%;
+    box-shadow: 0 0 18px rgba(0, 0, 0, 0.18);
   }
 
   .mx-splitter {
