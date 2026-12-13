@@ -688,10 +688,18 @@ function MaestroApp() {
       return;
     }
     const wanted = fullscreen ? "inline" : "fullscreen";
-    const offered = app.getHostContext()?.availableDisplayModes;
-    if (offered && !offered.includes(wanted)) {
-      setStatus("ChatGPT bietet hier kein " + (wanted === "fullscreen" ? "Vollbild" : "Zurückschalten") + " an.");
-      return;
+    // Die ChatGPT-Apps auf dem Handy setzen das Vollbild zuverlässiger über ihre eigene Schnittstelle um.
+    const openai = (window as unknown as {
+      openai?: { requestDisplayMode?: (args: { mode: string }) => Promise<{ mode?: string } | undefined> };
+    }).openai;
+    if (openai?.requestDisplayMode) {
+      try {
+        const granted = await openai.requestDisplayMode({ mode: wanted });
+        setFullscreen((granted?.mode ?? wanted) === "fullscreen");
+        return;
+      } catch (error: unknown) {
+        console.warn("Vollbild über window.openai nicht möglich", error);
+      }
     }
     try {
       const result = await app.requestDisplayMode({ mode: wanted });
