@@ -19,7 +19,7 @@ class MaestroAppMetadataTest {
         Map<String, Object> metadata = new MaestroToolMetaProvider().getMeta();
         Map<?, ?> uiMetadata = (Map<?, ?>) metadata.get("ui");
 
-        assertEquals("ui://maestro/home-v11", MaestroApp.RESOURCE_URI);
+        assertEquals("ui://maestro/home-v12", MaestroApp.RESOURCE_URI);
         assertEquals(MaestroApp.RESOURCE_URI, uiMetadata.get("resourceUri"));
         assertTrue(((List<?>) uiMetadata.get("visibility")).contains("model"));
     }

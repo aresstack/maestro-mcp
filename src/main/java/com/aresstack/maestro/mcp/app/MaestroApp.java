@@ -17,7 +17,10 @@ import java.util.Objects;
 @Service
 public class MaestroApp {
 
-    public static final String RESOURCE_URI = "ui://maestro/home-v11";
+    /** Die Adresse ist ChatGPTs Cache-Schlüssel; nach Umbauten der Oberfläche bekommt sie eine neue Nummer. */
+    public static final String RESOURCE_URI = "ui://maestro/home-v12";
+    /** Frühere Adresse, damit vor der Umstellung geöffnete Chats die Oberfläche weiter laden können. */
+    public static final String PREVIOUS_RESOURCE_URI = "ui://maestro/home-v11";
 
     private final Resource appResource;
 
@@ -36,6 +39,17 @@ public class MaestroApp {
         try (InputStream input = appResource.getInputStream()) {
             return new String(input.readAllBytes(), StandardCharsets.UTF_8);
         }
+    }
+
+    @McpResource(
+            uri = PREVIOUS_RESOURCE_URI,
+            name = "Maestro Lernoberfläche (frühere Adresse)",
+            description = "Interactive Spanish learning workspace with coursebook, workbook, audio, exercises and answer keys.",
+            mimeType = "text/html;profile=mcp-app",
+            metaProvider = MaestroResourceMetaProvider.class
+    )
+    public String getLearningSurfaceAtPreviousAddress() throws IOException {
+        return getLearningSurface();
     }
 
     @McpTool(
