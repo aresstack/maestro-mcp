@@ -10,6 +10,7 @@ import type { PanelTab } from "./components/SidePanel";
 import { TeacherPanel } from "./components/TeacherPanel";
 import type { TeachingButton } from "./components/TeacherPanel";
 import { Toolbar } from "./components/Toolbar";
+import { useTouchGestures } from "./components/useTouchGestures";
 import type { Dock, MenuChoice, ToolDefinition } from "./components/Toolbar";
 import type {
   AnnotationLayer,
@@ -180,6 +181,9 @@ function MaestroApp() {
 
   const appRef = useRef<HTMLDivElement | null>(null);
   const viewerRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  /** Scrollstand, den der nächste Umbruch nach einem Zwei-Finger-Zoom einnehmen soll. */
+  const pendingScroll = useRef<{ top: number; left: number } | null>(null);
   const pagesRef = useRef<Record<number, BookPage>>({});
   const loading = useRef(new Set<number>());
   const undoStacks = useRef(new Map<number, AnnotationLayer[]>());
@@ -314,6 +318,34 @@ function MaestroApp() {
   const rowCount = Math.ceil(pageCount / columns);
   const rowOf = useCallback((page: number) => Math.floor((page - 1) / columns), [columns]);
 
+  const displayWidthRef = useRef(displayWidth);
+  displayWidthRef.current = displayWidth;
+
+  // Zwei Finger zoomen um den Punkt zwischen den Fingern; Wischen öffnet und schließt die Seitenleiste.
+  useTouchGestures({
+    viewer: viewerRef,
+    panel: panelRef,
+    currentWidth: () => displayWidthRef.current,
+    onPinch: (startWidth, scale, focusX, focusY) => {
+      const element = viewerRef.current;
+      const naturalWidth = pageWidthPoints * CSS_PIXELS_PER_POINT;
+      const width = Math.max(naturalWidth * 0.4, Math.min(naturalWidth * 3, startWidth * scale));
+      const factor = width / displayWidthRef.current;
+      if (!element || Math.abs(factor - 1) < 0.01) {
+        return;
+      }
+      pendingScroll.current = {
+        top: (element.scrollTop + focusY) * factor - focusY,
+        left: (element.scrollLeft + focusX) * factor - focusX
+      };
+      setZoom(width / naturalWidth);
+    },
+    swipeEnabled: () => tool === null,
+    onOpenPanel: () => setPanelOpen(true),
+    onClosePanel: () => setPanelOpen(false),
+    attachKey: String(Boolean(outline)) + panelOpen
+  });
+
   const requestWidth = useMemo(() => {
     const wanted = displayWidth * (window.devicePixelRatio || 1);
     return Math.max(600, Math.min(2000, Math.ceil(wanted / 200) * 200));
@@ -325,7 +357,13 @@ function MaestroApp() {
     if (!element || !outline) {
       return;
     }
-    element.scrollTop = rowOf(anchorPage.current || startPage.current) * row;
+    if (pendingScroll.current) {
+      element.scrollTop = Math.max(0, pendingScroll.current.top);
+      element.scrollLeft = Math.max(0, pendingScroll.current.left);
+      pendingScroll.current = null;
+    } else {
+      element.scrollTop = rowOf(anchorPage.current || startPage.current) * row;
+    }
     laidOut.current = true;
     setScrollTop(element.scrollTop);
   }, [row, columns, outline, rowOf]);
@@ -898,7 +936,7 @@ function MaestroApp() {
       <div className="mx-body">
         {panelOpen && service && (
           <>
-            <div className="mx-panel-frame" style={{ width: panelWidth, flexBasis: panelWidth }}>
+            <div className="mx-panel-frame" ref={panelRef} style={{ width: panelWidth, flexBasis: panelWidth }}>
               <SidePanel
                 tab={panelTab}
                 onTabChange={setPanelTab}

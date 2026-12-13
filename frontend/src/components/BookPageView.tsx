@@ -103,6 +103,8 @@ export function BookPageView({
 }: BookPageViewProps) {
   const overlay = useRef<SVGSVGElement | null>(null);
   const [stroke, setStroke] = useState<number[] | null>(null);
+  /** Finger auf der Zeichenfläche; ab dem zweiten wird gezoomt statt gezeichnet. */
+  const pointers = useRef(new Set<number>());
   const [coverStart, setCoverStart] = useState<[number, number] | null>(null);
   const [coverEnd, setCoverEnd] = useState<[number, number] | null>(null);
   const [draft, setDraft] = useState<TextDraft | null>(null);
@@ -132,6 +134,14 @@ export function BookPageView({
   };
 
   const handlePointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
+    pointers.current.add(event.pointerId);
+    if (pointers.current.size > 1) {
+      // Ein zweiter Finger heißt Zoomen: den angefangenen Strich verwerfen.
+      setStroke(null);
+      setCoverStart(null);
+      setCoverEnd(null);
+      return;
+    }
     if (!tool || draft) {
       return;
     }
@@ -167,7 +177,8 @@ export function BookPageView({
     }
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (event: ReactPointerEvent<SVGSVGElement>) => {
+    pointers.current.delete(event.pointerId);
     if (stroke) {
       const highlight = tool === "HIGHLIGHT";
       add({

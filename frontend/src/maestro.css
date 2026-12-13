@@ -325,6 +325,8 @@ button:disabled {
   flex: 1 1 auto;
   overflow: auto;
   overscroll-behavior: contain;
+  /* Scrollen übernimmt der Browser, das Zoomen mit zwei Fingern Maestro. */
+  touch-action: pan-x pan-y;
 }
 
 .mx-strip {
