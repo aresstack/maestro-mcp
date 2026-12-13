@@ -207,7 +207,9 @@ function MaestroApp() {
       .catch((loadError: unknown) => {
         if (!cancelled) {
           setTutorContext(null);
-          setMaterialError("Der Lerninhalt konnte nicht aus dem Maestro-Backend geladen werden.");
+          // Den genauen Grund anzeigen, damit sich Fehler ohne Entwicklerkonsole eingrenzen lassen.
+          const reason = loadError instanceof Error ? loadError.message : String(loadError);
+          setMaterialError("Der Lerninhalt konnte nicht aus dem Maestro-Backend geladen werden. Grund: " + reason);
           console.error("Could not load the selected Maestro learning material", loadError);
         }
       })

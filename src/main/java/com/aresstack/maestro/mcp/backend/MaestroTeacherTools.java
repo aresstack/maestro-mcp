@@ -18,6 +18,7 @@ import com.aresstack.maestro.domain.exercise.MistakeCategory;
 import com.aresstack.maestro.domain.vocabulary.ReviewGrade;
 import com.aresstack.maestro.domain.vocabulary.VocabularyEntry;
 import com.aresstack.maestro.server.api.LearningApiMapper;
+import com.aresstack.maestro.mcp.app.MaestroAppToolMetaProvider;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Service;
@@ -76,7 +77,8 @@ public class MaestroTeacherTools {
                     + "you answer; in particular give hints before solutions and never reveal a solution marked "
                     + "'nicht verraten'. CHECK_ANSWER compares the saved answers with the book's answer key first; "
                     + "if the assessment is UNCERTAIN or missing, assess the answers yourself and store your "
-                    + "assessment with maestro_record_evaluation before replying."
+                    + "assessment with maestro_record_evaluation before replying.",
+            metaProvider = MaestroAppToolMetaProvider.class
     )
     public String teach(
             @McpToolParam(description = "Course identifier, for example impresiones-a1.") String courseId,
@@ -105,7 +107,8 @@ public class MaestroTeacherTools {
             description = "Store your assessment of the learner's answers to one exercise, one entry per blank. "
                     + "Maestro uses it for progress, the mistake statistics and the learner profile. 'hint' must "
                     + "help the learner find the mistake without giving the solution away; 'correction' holds the "
-                    + "correct answer and is only shown when the learner asks for the solution."
+                    + "correct answer and is only shown when the learner asks for the solution.",
+            metaProvider = MaestroAppToolMetaProvider.class
     )
     public String recordEvaluation(
             @McpToolParam(description = "Course identifier.") String courseId,
@@ -144,7 +147,8 @@ public class MaestroTeacherTools {
             title = "Buchseite öffnen",
             description = "Load one book page as the learner sees it in Maestro: its exercises with every answer "
                     + "blank (position in PDF points, origin bottom left), the learner's text in each blank, the "
-                    + "latest assessment per exercise, the learner's own notes on the page and the audio tracks."
+                    + "latest assessment per exercise, the learner's own notes on the page and the audio tracks.",
+            metaProvider = MaestroAppToolMetaProvider.class
     )
     public String openPage(
             @McpToolParam(description = "Course identifier.") String courseId,
@@ -162,7 +166,8 @@ public class MaestroTeacherTools {
             name = "maestro_write_answer",
             title = "Antwort in eine Lücke schreiben",
             description = "Write the learner's answer into one blank of an exercise, e.g. when the learner dictates "
-                    + "it in the chat. An earlier assessment of the exercise is discarded when the text changes."
+                    + "it in the chat. An earlier assessment of the exercise is discarded when the text changes.",
+            metaProvider = MaestroAppToolMetaProvider.class
     )
     public String writeAnswer(
             @McpToolParam(description = "Course identifier.") String courseId,
@@ -185,7 +190,8 @@ public class MaestroTeacherTools {
             name = "maestro_progress",
             title = "Lernfortschritt abrufen",
             description = "Load the learner's progress per lesson, frequent mistake categories, exercises to repeat, "
-                    + "vocabulary statistics and concrete suggestions what to learn next."
+                    + "vocabulary statistics and concrete suggestions what to learn next.",
+            metaProvider = MaestroAppToolMetaProvider.class
     )
     public String progress(@McpToolParam(description = "Course identifier.") String courseId) {
         LearningIdentity identity = identity();
@@ -199,7 +205,8 @@ public class MaestroTeacherTools {
             title = "Fällige Vokabeln abrufen",
             description = "Load the flashcards due for review (spaced repetition), most urgent first. On first use "
                     + "the vocabulary lists of the book are imported. Ask the learner one card at a time and report "
-                    + "each result with maestro_vocabulary_review."
+                    + "each result with maestro_vocabulary_review.",
+            metaProvider = MaestroAppToolMetaProvider.class
     )
     public String vocabularyDue(
             @McpToolParam(description = "Course identifier.") String courseId,
@@ -220,7 +227,8 @@ public class MaestroTeacherTools {
     @McpTool(
             name = "maestro_vocabulary_review",
             title = "Vokabelabfrage bewerten",
-            description = "Record how well the learner remembered one flashcard; this schedules its next review."
+            description = "Record how well the learner remembered one flashcard; this schedules its next review.",
+            metaProvider = MaestroAppToolMetaProvider.class
     )
     public String vocabularyReview(
             @McpToolParam(description = "Course identifier.") String courseId,
@@ -234,7 +242,8 @@ public class MaestroTeacherTools {
     @McpTool(
             name = "maestro_vocabulary_add",
             title = "Vokabel hinzufügen",
-            description = "Add a word or phrase from the conversation to the learner's flashcards."
+            description = "Add a word or phrase from the conversation to the learner's flashcards.",
+            metaProvider = MaestroAppToolMetaProvider.class
     )
     public String vocabularyAdd(
             @McpToolParam(description = "Course identifier.") String courseId,
