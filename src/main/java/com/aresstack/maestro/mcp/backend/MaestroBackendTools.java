@@ -50,6 +50,7 @@ public class MaestroBackendTools {
     }
 
     @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
             name = "maestro_list_courses",
             title = "Maestro-Kurse abrufen",
             description = "Load the available Spanish courses and their lesson metadata from the shared Maestro core.",
@@ -66,6 +67,7 @@ public class MaestroBackendTools {
     }
 
     @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
             name = "maestro_get_tutor_context",
             title = "Lernkontext abrufen",
             description = "Load selected course pages, exercises, audio metadata or official solution pages from the shared Maestro core. Use COURSEBOOK_SOLUTIONS or WORKBOOK_SOLUTIONS when checking a learner's answer against the available answer key.",
@@ -91,6 +93,7 @@ public class MaestroBackendTools {
     }
 
     @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = true),
             name = "maestro_refresh_lesson_material",
             title = "Lernmaterial aktualisieren",
             description = "Refresh one selected lesson from the licensed Hueber source, persist its structured PDF layout and rebuild its Lucene search entries. Requires the configured Hueber credentials.",
@@ -104,6 +107,7 @@ public class MaestroBackendTools {
     }
 
     @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
             name = "maestro_list_exercises",
             title = "Übungen einer Lektion abrufen",
             description = "Load all extracted exercises for a course lesson, including detected subparts and original PDF locations.",
@@ -123,6 +127,7 @@ public class MaestroBackendTools {
     }
 
     @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
             name = "maestro_load_exercise_answer",
             title = "Gespeicherte Übungsantwort laden",
             description = "Load the learner's previously saved responses for one extracted exercise. Return an error when no answer has been saved yet.",
@@ -145,6 +150,7 @@ public class MaestroBackendTools {
     }
 
     @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = false),
             name = "maestro_save_exercise_answer",
             title = "Übungsantwort speichern",
             description = "Persist learner responses for one extracted exercise in the shared Maestro core.",
@@ -170,6 +176,7 @@ public class MaestroBackendTools {
     }
 
     @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
             name = "maestro_search_lesson_content",
             title = "Lernmaterial durchsuchen",
             description = "Search indexed lesson pages and exercises. Results include original PDF pages, exercise identifiers and layout coordinates when available.",

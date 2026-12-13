@@ -17,7 +17,7 @@ import java.util.Objects;
 @Service
 public class MaestroApp {
 
-    public static final String RESOURCE_URI = "ui://maestro/home-v9";
+    public static final String RESOURCE_URI = "ui://maestro/home-v10";
 
     private final Resource appResource;
 
@@ -39,7 +39,8 @@ public class MaestroApp {
     }
 
     @McpTool(
-            name = "open_maestro_v9",
+            annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
+            name = "open_maestro_v10",
             title = "Maestro öffnen",
             description = "Open the interactive Spanish learning workspace. Use it when the learner wants to study a course, lesson, coursebook page, workbook exercise, audio track, answer key or grammar topic. The app synchronizes its current learning position with the chat, so the learner may also ask questions or request answer checks directly in the conversation.",
             metaProvider = MaestroToolMetaProvider.class

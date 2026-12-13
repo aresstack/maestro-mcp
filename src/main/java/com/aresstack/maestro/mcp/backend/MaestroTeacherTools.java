@@ -69,6 +69,7 @@ public class MaestroTeacherTools {
     }
 
     @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = false),
             name = "maestro_teach",
             title = "Unterrichtsschritt vorbereiten",
             description = "Call this before every teaching reply. Returns Maestro's teaching rules for the requested "
@@ -106,6 +107,7 @@ public class MaestroTeacherTools {
     }
 
     @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = false),
             name = "maestro_reply",
             title = "Antwort in Maestro anzeigen",
             description = "Show your reply to the learner inside the Maestro app. Use it for every reply to a learning "
@@ -132,6 +134,7 @@ public class MaestroTeacherTools {
     }
 
     @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
             name = "maestro_app_conversation",
             title = "Lehrer-Verlauf für die App laden",
             description = "Nur für die Maestro-App: die letzten Fragen und Antworten des Lehrers.",
@@ -148,6 +151,7 @@ public class MaestroTeacherTools {
     }
 
     @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = false),
             name = "maestro_record_evaluation",
             title = "Bewertung speichern",
             description = "Store your assessment of the learner's answers to one exercise, one entry per blank. "
@@ -189,6 +193,7 @@ public class MaestroTeacherTools {
     }
 
     @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
             name = "maestro_open_page",
             title = "Buchseite öffnen",
             description = "Load one book page as the learner sees it in Maestro: its exercises with every answer "
@@ -209,6 +214,7 @@ public class MaestroTeacherTools {
     }
 
     @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = false),
             name = "maestro_write_answer",
             title = "Antwort in eine Lücke schreiben",
             description = "Write the learner's answer into one blank of an exercise, e.g. when the learner dictates "
@@ -233,6 +239,7 @@ public class MaestroTeacherTools {
     }
 
     @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
             name = "maestro_progress",
             title = "Lernfortschritt abrufen",
             description = "Load the learner's progress per lesson, frequent mistake categories, exercises to repeat, "
@@ -247,6 +254,7 @@ public class MaestroTeacherTools {
     }
 
     @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = false),
             name = "maestro_vocabulary_due",
             title = "Fällige Vokabeln abrufen",
             description = "Load the flashcards due for review (spaced repetition), most urgent first. On first use "
@@ -271,6 +279,7 @@ public class MaestroTeacherTools {
     }
 
     @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = false),
             name = "maestro_vocabulary_review",
             title = "Vokabelabfrage bewerten",
             description = "Record how well the learner remembered one flashcard; this schedules its next review.",
@@ -286,6 +295,7 @@ public class MaestroTeacherTools {
     }
 
     @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = false),
             name = "maestro_vocabulary_add",
             title = "Vokabel hinzufügen",
             description = "Add a word or phrase from the conversation to the learner's flashcards.",

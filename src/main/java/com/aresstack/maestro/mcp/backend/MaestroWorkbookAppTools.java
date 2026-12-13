@@ -68,6 +68,7 @@ public class MaestroWorkbookAppTools {
     }
 
     @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
             name = "maestro_app_outline",
             title = "Buchaufbau für die App laden",
             description = "Nur für die Maestro-App: Seitenzahl, gedruckte Seitennummern, Inhaltsverzeichnis, "
@@ -107,6 +108,7 @@ public class MaestroWorkbookAppTools {
     }
 
     @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
             name = "maestro_app_page",
             title = "Buchseite für die App laden",
             description = "Nur für die Maestro-App: eine Buchseite als Bild mit ihren Aufgaben, Lücken, Antworten, "
@@ -139,6 +141,7 @@ public class MaestroWorkbookAppTools {
     }
 
     @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = false),
             name = "maestro_app_save_answer",
             title = "Antwort aus der App speichern",
             description = "Nur für die Maestro-App: den Text einer Lücke speichern.",
@@ -164,6 +167,7 @@ public class MaestroWorkbookAppTools {
     }
 
     @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = false),
             name = "maestro_app_save_annotations",
             title = "Markierungen aus der App speichern",
             description = "Nur für die Maestro-App: alle Stiftstriche, Markierungen, Texte und Abdeckungen einer Seite "
@@ -183,6 +187,7 @@ public class MaestroWorkbookAppTools {
     }
 
     @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = false),
             name = "maestro_app_toggle_bookmark",
             title = "Lesezeichen umschalten",
             description = "Nur für die Maestro-App: ein Lesezeichen für die Seite setzen oder entfernen.",
