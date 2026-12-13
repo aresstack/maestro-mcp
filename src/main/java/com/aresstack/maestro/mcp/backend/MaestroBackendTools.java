@@ -36,7 +36,7 @@ public class MaestroBackendTools {
     public String getTutorContext(
             @McpToolParam(description = "Course identifier, for example impresiones-a1.") String courseId,
             @McpToolParam(description = "One-based lesson number.") int lessonNumber,
-            @McpToolParam(description = "One of OVERVIEW, COURSEBOOK, WORKBOOK, AUDIO, EXERCISES or GRAMMAR.") String section,
+            @McpToolParam(description = "One of OVERVIEW, COURSEBOOK, WORKBOOK, COURSEBOOK_SOLUTIONS, WORKBOOK_SOLUTIONS, AUDIO, EXERCISES or GRAMMAR.") String section,
             @McpToolParam(required = false, description = "Optional PDF page number.") Integer pdfPageNumber,
             @McpToolParam(required = false, description = "Optional exercise identifier to return one exercise only.") String exerciseId) {
 
@@ -71,6 +71,19 @@ public class MaestroBackendTools {
             @McpToolParam(description = "One-based lesson number.") int lessonNumber) {
 
         return backendClient.listExercises(courseId, lessonNumber);
+    }
+
+    @McpTool(
+            name = "maestro_load_exercise_answer",
+            title = "Gespeicherte Übungsantwort laden",
+            description = "Load the learner's previously saved responses for one extracted exercise. The backend returns HTTP 404 when no answer has been saved yet."
+    )
+    public String loadExerciseAnswer(
+            @McpToolParam(description = "Course identifier.") String courseId,
+            @McpToolParam(description = "One-based lesson number.") int lessonNumber,
+            @McpToolParam(description = "Exercise identifier.") String exerciseId) {
+
+        return backendClient.loadExerciseAnswer(courseId, lessonNumber, exerciseId);
     }
 
     @McpTool(

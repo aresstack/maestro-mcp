@@ -1,4 +1,5 @@
 import type { LessonDefinition, PageRange, SolutionArea } from "../domain/maestro";
+import type { LessonPage } from "../domain/learningMaterial";
 import { PageWorkspace } from "./PageWorkspace";
 
 interface SolutionsWorkspaceProps {
@@ -10,6 +11,9 @@ interface SolutionsWorkspaceProps {
   };
   onAreaChange: (area: SolutionArea) => void;
   onPageChange: (area: SolutionArea, pageIndex: number) => void;
+  page: LessonPage | null;
+  loading: boolean;
+  error: string;
 }
 
 export function SolutionsWorkspace({
@@ -17,7 +21,10 @@ export function SolutionsWorkspace({
   selectedArea,
   pageIndexes,
   onAreaChange,
-  onPageChange
+  onPageChange,
+  page,
+  loading,
+  error
 }: SolutionsWorkspaceProps) {
   const range: PageRange = selectedArea === "coursebook"
     ? lesson.coursebookSolutionPages
@@ -51,8 +58,11 @@ export function SolutionsWorkspace({
         range={range}
         pageIndex={pageIndexes[selectedArea]}
         onPageChange={(pageIndex) => onPageChange(selectedArea, pageIndex)}
-        emptyTitle="Lösungsseite noch nicht geladen"
-        emptyDescription="Die offiziellen Lösungsvorschläge werden getrennt von den Übungen angezeigt. Du kannst sie hier auch ohne KI-Unterstützung nachschlagen."
+        emptyTitle="Lösungsseite noch nicht importiert"
+        emptyDescription="Importiere die ausgewählte Lektion, um die offiziellen Lösungsvorschläge hier nachzuschlagen."
+        page={page}
+        loading={loading}
+        error={error}
       />
     </div>
   );

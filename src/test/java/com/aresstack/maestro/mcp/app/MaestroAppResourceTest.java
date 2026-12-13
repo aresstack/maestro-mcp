@@ -25,6 +25,8 @@ class MaestroAppResourceTest {
             assertTrue(html.contains("Buch auswählen"), "The compact book selector must be bundled.");
             assertTrue(html.contains("Lektion auswählen"), "The compact lesson selector must be bundled.");
             assertTrue(html.contains("Lösungen"), "The answer-key workspace must be bundled.");
+            assertTrue(html.contains("course-selector-display"), "The compact Spanish level selector must be bundled.");
+            assertFalse(html.contains("PERSONAL AI LANGUAGE TUTOR"), "The obsolete branding must not be bundled.");
             assertFalse(html.contains("Dein Spanischunterricht."),
                     "The obsolete promotional hero must not be bundled.");
             assertFalse(html.contains("Aktuelle Lektion"),

@@ -1,6 +1,8 @@
 import type { PageRange } from "../domain/maestro";
 import { pageCount } from "../domain/maestro";
+import type { LessonPage } from "../domain/learningMaterial";
 import { EmptyWorkspace } from "./EmptyWorkspace";
+import { PageContent } from "./PageContent";
 
 interface PageWorkspaceProps {
   title: string;
@@ -9,6 +11,9 @@ interface PageWorkspaceProps {
   onPageChange: (pageIndex: number) => void;
   emptyTitle: string;
   emptyDescription: string;
+  page: LessonPage | null;
+  loading: boolean;
+  error: string;
 }
 
 export function PageWorkspace({
@@ -17,7 +22,10 @@ export function PageWorkspace({
   pageIndex,
   onPageChange,
   emptyTitle,
-  emptyDescription
+  emptyDescription,
+  page,
+  loading,
+  error
 }: PageWorkspaceProps) {
   const totalPages = pageCount(range);
   const currentIndex = Math.min(Math.max(pageIndex, 0), totalPages - 1);
@@ -53,12 +61,28 @@ export function PageWorkspace({
         </div>
       </div>
 
-      <EmptyWorkspace
-        icon="▤"
-        title={emptyTitle}
-        description={emptyDescription}
-        detail="Die Navigation verwendet bereits die verifizierten PDF-Seitenbereiche des ausgewählten Buchs."
-      />
+      {loading ? (
+        <EmptyWorkspace
+          icon="…"
+          title="Seite wird geladen"
+          description="Maestro lädt den Originaltext und die gespeicherte PDF-Struktur aus dem Backend."
+        />
+      ) : error ? (
+        <EmptyWorkspace
+          icon="!"
+          title="Seite konnte nicht geladen werden"
+          description={error}
+        />
+      ) : page ? (
+        <PageContent page={page} />
+      ) : (
+        <EmptyWorkspace
+          icon="▤"
+          title={emptyTitle}
+          description={emptyDescription}
+          detail="Die Navigation verwendet die verifizierten PDF-Seitenbereiche aus dem Backend."
+        />
+      )}
     </div>
   );
 }

@@ -1,62 +1,109 @@
 # Maestro MCP
 
-Maestro is an experimental Spanish-learning MCP App. ChatGPT acts as the teacher; the React application provides the interactive learning workspace embedded in the conversation.
+Maestro is a Spanish-learning MCP App. ChatGPT acts as the conversational teacher; the React application provides the interactive learning workspace embedded in the conversation.
 
-## Current scope
-
-- Compact workspace with book and lesson selection
-- Independent page positions for coursebook, workbook and both answer-key sections
-- Lesson-scoped audio and exercise areas
-- Separate answer-key navigation for coursebook and workbook
-- Automatic synchronization of the current learning position with the ChatGPT host
-- Explicit lesson-start action through the ChatGPT conversation
-- No Hueber credentials or live course material connected yet
-
-The initial course catalog mirrors the verified metadata in the maestro-content course definition. It is temporary UI navigation data and will be replaced by the secured Maestro Learning Service catalog.
+The React app does not own course or exercise data. It loads the catalog, lesson pages, structured PDF layout, exercises, saved answers and evaluations from the standalone Maestro REST backend.
 
 ## Architecture
 
-The MCP App uses the versioned resource URI `ui://maestro/home-v2` so a host cannot accidentally reuse the previously published UI bundle. The launch tool is named `open_maestro_v2` to force a fresh tool definition when the MCP connection is refreshed.
+```text
+ChatGPT
+   ↕ MCP Apps host API
+maestro-mcp
+  ├─ Spring AI MCP gateway
+  ├─ React / TypeScript learning workspace
+  ├─ MaestroInteractionService
+  ├─ MaestroLearningService
+  └─ McpHostGateway
+        ↕ MCP tools
+Maestro REST backend (port 8087)
+        ↕
+maestro-core
+  ├─ domain and application use cases
+  ├─ Hueber / PDF.js adapters
+  ├─ file-backed lesson and answer repositories
+  ├─ Lucene search
+  └─ OpenAI answer evaluation
+        ↑
+  ┌─────┴──────┐
+maestro-app  maestro-server
+Swing desktop  Spring Boot REST API
+```
 
-The MCP App is divided into three responsibilities:
+The `maestro` repository contains the reusable Java domain, application, infrastructure and core modules. Both the Swing desktop app and the standalone REST server compose the same `MaestroCoreFactory`. The desktop app does not start an embedded REST server.
+
+This repository contains only the MCP gateway and the React app. It communicates with `maestro-server` through an HTTP API and does not depend on the Java domain modules. No second course catalog, lesson repository, exercise model or answer store is maintained here.
+
+## Responsibilities
 
 | Component | Responsibility |
 |---|---|
-| React workspace | Navigation, page positions and learner interaction |
-| MaestroInteractionService | Coordinate model-context updates and explicit teacher messages |
-| McpHostGateway | Adapt the official MCP Apps SDK to the application service |
-
-McpHostGateway runs inside the embedded React application because app.updateModelContext() is a View-to-Host MCP Apps request. The Java MCP server cannot call this host API directly. The Java server publishes the MCP resource and model-visible tools; the UI adapter communicates with the ChatGPT host.
+| React workspace | Course navigation, page display, exercises and learner input |
+| `MaestroInteractionService` | Synchronize selected learning context and start ChatGPT teaching turns |
+| `MaestroLearningService` | Coordinate course, material, exercise, answer and evaluation operations |
+| `McpHostGateway` | Adapt the official MCP Apps SDK to application-facing operations |
+| `MaestroBackendTools` | Expose the REST capabilities as MCP tools |
+| `MaestroBackendClient` | Call the independent REST backend |
+| `maestro-server` | Host the shared `maestro-core` through HTTP |
 
 ### Context synchronization
 
-The app calls app.updateModelContext() when the selected course, lesson, learning section or page changes. This updates the context for the next user turn without starting a new assistant response. The user can therefore continue either through the Maestro controls or by typing directly into the ChatGPT conversation.
+The React app uses `app.updateModelContext()` when the selected course, lesson, learning section or page changes. This updates the context for the next user turn without starting an assistant response.
 
-The explicit Unterricht starten action uses app.sendMessage() after synchronizing the context. Ordinary context updates do not create chat messages.
+The context includes the actual loaded page text, structured layout information, detected exercise candidates, exercises and audio metadata where available. The explicit **Unterricht starten** action uses `app.sendMessage()` after synchronizing the selected context.
 
-## Existing Maestro domain
+### Page and exercise data
 
-The existing aresstack/maestro repository already provides the core domain and application modules:
+The REST API returns a stable DTO contract rather than serializing domain objects directly.
 
-- CourseDefinition and LessonDefinition describe books, lessons and their page ranges.
-- LessonMaterial contains coursebook pages, workbook pages, coursebook solutions, workbook solutions and audio tracks.
-- BookPage preserves the PDF page number, printed page label, extracted text and page layout.
-- PageLayout and PageStructure preserve positioned PDF text, lines, blocks and exercise candidates.
-- Exercise and ExercisePart represent extracted exercises and subsections.
-- ExerciseAnswer stores learner responses separately from extracted exercise content.
-- AudioTrack stores the title, PDF page reference and media reference.
+A page response contains:
 
-The existing LoadLessonMaterialUseCase, LoadExercisesUseCase, LoadExerciseAnswerUseCase and SaveExerciseAnswerUseCase provide suitable application boundaries for the future Learning Service. Keep the desktop composition root and Swing UI out of the MCP application.
+- PDF page number, printed book page label and extracted text
+- Page width, height, rotation and view box
+- Original PDF.js text fragments with dimensions, font names, direction, line-break flags and transforms
+- Derived text lines and blocks with their original page coordinates
+- Detected numbered exercises and lettered subsections with coordinates and review status
 
-The current page structure detector is deliberately conservative. Exercise candidates can have reviewRequired=true; the UI and AI must not treat an unreviewed candidate as a fully verified exercise.
+The React `PageContent` component displays positioned blocks when available and falls back to the extracted text for older or incomplete imports. **Material aktualisieren** refreshes only the selected lesson, persists the new structure, extracts exercises and rebuilds its Lucene entries.
 
-## Planned backend integration
+The exercise workspace displays the detected subsections as separate response fields. It loads previously saved answers, persists edits through the backend and requests AI-assisted evaluation from the same backend use case.
 
-The intended boundary is a Maestro Learning Service that reuses the existing domain and application modules. It will expose course metadata, lesson material, page content, audio metadata, extracted exercises, solution pages and learner answers through explicit DTOs.
+Audio metadata is displayed without exposing the raw Hueber media URL or referrer to the browser or model context. Media playback needs a dedicated authenticated streaming endpoint and is not part of this integration yet.
 
-Prefer reusing the existing maestro-domain, maestro-application and maestro-content Gradle library modules rather than copying their models into this repository. Reuse infrastructure adapters only where their runtime requirements fit the service. In particular, Hueber authentication, KeePass access, local file storage and media delivery need an explicit server-side security design.
+## MCP tools
 
-Do not connect live Hueber material or expose personal learning data until the backend authorization boundary is implemented and tested. The public MCP endpoint must validate the bearer token itself; a reverse proxy or Central OAuth token issuer alone is not sufficient. Keep Hueber credentials, browser profiles, local storage paths and raw media URLs out of model context and browser-visible DTOs.
+| Tool | Purpose |
+|---|---|
+| `maestro_list_courses` | Load courses and lesson ranges from the backend |
+| `maestro_get_tutor_context` | Load the selected lesson page, layout, exercises or audio metadata |
+| `maestro_refresh_lesson_material` | Refresh one lesson from Hueber and rebuild its search entries |
+| `maestro_list_exercises` | List extracted exercises and their subsections |
+| `maestro_load_exercise_answer` | Load previously saved learner responses |
+| `maestro_save_exercise_answer` | Persist learner responses |
+| `maestro_evaluate_exercise_answer` | Evaluate saved responses through the backend |
+| `maestro_search_lesson_content` | Search indexed lesson content and return original PDF locations |
+
+The UI resource is `ui://maestro/home-v3`, referenced by the MCP launch tool `open_maestro_v3`.
+
+## Backend configuration
+
+The MCP gateway defaults to a backend on the same host:
+
+- `MAESTRO_BACKEND_URL=http://127.0.0.1:8087`
+- `MAESTRO_BACKEND_API_TOKEN=` (empty for the loopback-only local backend)
+
+For a separately hosted backend, configure `MAESTRO_BACKEND_URL` and the matching `MAESTRO_BACKEND_API_TOKEN`. The REST server binds to loopback by default. A non-loopback bind requires `MAESTRO_API_TOKEN`; API requests must carry the same bearer token.
+
+The MCP gateway binds to loopback by default:
+
+- `SERVER_ADDRESS=127.0.0.1`
+- `SERVER_PORT=8086`
+
+The MCP endpoint does not yet validate AresStack Central OAuth/JWT tokens. A reverse proxy alone is not an authorization boundary. Do not expose the MCP endpoint publicly until MCP-side authentication and authorization are implemented.
+
+The current Maestro REST backend is single-learner. Saved answers are not yet partitioned by authenticated user or tenant. Do not share one backend instance between multiple learners until identity propagation and user-scoped repositories are implemented.
+
+**Storage ownership:** Lucene maintains a writer lock for its index directory. Run only one Maestro core instance against a given data directory at a time. The Swing desktop app and REST server are alternative hosts for the same core; stop one before starting the other when both use the default user storage directory.
 
 ## Technology
 
@@ -71,44 +118,48 @@ The React application is bundled into one HTML resource and embedded in the exec
 
 ## Build
 
-Requirements: JDK 21 and Node.js 22 or later.
+Requirements: JDK 21 and Node.js 20 or later.
 
-Windows:
+Run the Gradle wrapper through Bash:
 
-    gradlew.bat clean build
+```bash
+bash ./gradlew clean build
+```
 
-Linux:
+The build installs frontend dependencies, runs the frontend tests and TypeScript checks, bundles the MCP App, runs the Java tests and creates:
 
-    ./gradlew clean build
-
-The build installs the frontend dependencies, bundles the MCP App, runs tests and creates:
-
-    build/libs/maestro-mcp-0.2.0-SNAPSHOT.jar
+```text
+build/libs/maestro-mcp-0.2.0-SNAPSHOT.jar
+```
 
 Run locally:
 
-    java -jar build/libs/maestro-mcp-0.2.0-SNAPSHOT.jar
+```bash
+java -jar build/libs/maestro-mcp-0.2.0-SNAPSHOT.jar
+```
 
 Default local port: 8086.
 
-- MCP endpoint: http://localhost:8086/mcp
-- Health endpoint: http://localhost:8086/actuator/health
+- MCP endpoint: `http://127.0.0.1:8086/mcp`
+- Health endpoint: `http://127.0.0.1:8086/actuator/health`
+
+Start the standalone REST backend from the `maestro` repository before using the learning workspace.
 
 ## AresStack Webserver
 
-For the initial UI-only demo, publish the JAR as a managed local application:
+The MCP gateway can be published as a managed local application:
 
-- Public address: maestro.aresstack.de
-- Forward to: localhost:8086
+- Public address: `maestro.aresstack.de`
+- Forward to: `127.0.0.1:8086`
 - Backend protocol: HTTP
-- Health check: /actuator/health
+- Health check: `/actuator/health`
 
-Security notice: The initial MCP endpoint has no backend authentication yet. Do not publish it as a production service or enable Central OAuth until JWT validation is implemented. The proxy alone is not the backend authorization boundary.
+Keep the REST backend on loopback or on a private service network. Do not expose port 8087 publicly.
 
 ## MCP App structure
 
-The MCP tool open_maestro_v2 references the UI resource ui://maestro/home-v2 through _meta.ui.resourceUri. The resource uses the MCP Apps MIME type text/html;profile=mcp-app.
+The MCP tool `open_maestro_v3` references the UI resource `ui://maestro/home-v3` through `_meta.ui.resourceUri`. The resource uses the MCP Apps MIME type `text/html;profile=mcp-app`.
 
 ## CI
 
-Every push to main runs the Gradle build and tests. A successful build updates the rolling GitHub release tagged snapshot.
+Every push to `main` runs the Gradle build and tests. A successful build updates the rolling GitHub release tagged `snapshot`.

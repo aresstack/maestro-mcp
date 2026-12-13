@@ -1,18 +1,25 @@
 import { useApp } from "@modelcontextprotocol/ext-apps/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { MaestroInteractionService } from "./application/MaestroInteractionService";
+import { MaestroLearningService } from "./application/MaestroLearningService";
 import { EmptyWorkspace } from "./components/EmptyWorkspace";
+import { ExerciseWorkspace } from "./components/ExerciseWorkspace";
 import { getCompactCourseSelectorLabel } from "./components/courseSelectorLabel.js";
 import { PageWorkspace } from "./components/PageWorkspace";
 import { SolutionsWorkspace } from "./components/SolutionsWorkspace";
 import { INITIAL_COURSE_CATALOG } from "./data/initialCourseCatalog";
 import { pageCount, SECTION_LABELS } from "./domain/maestro";
 import type {
+  CourseDefinition,
   LearningContext,
   LearningPageContext,
   LearningSection,
   SolutionArea
 } from "./domain/maestro";
+import type {
+  ExerciseEvaluation,
+  TutorLearningContext
+} from "./domain/learningMaterial";
 import { McpHostGateway } from "./infrastructure/McpHostGateway";
 
 type PageIndexKey = "coursebook" | "workbook" | "coursebookSolutions" | "workbookSolutions";
@@ -41,7 +48,19 @@ const SECTION_TABS: Array<{ id: LearningSection; label: string }> = [
   { id: "grammar", label: "Grammatik" }
 ];
 
+function nonEmptyResponses(responses: Record<string, string>): Record<string, string> {
+  const result: Record<string, string> = {};
+  Object.keys(responses).forEach(fieldId => {
+    const answer = responses[fieldId].trim();
+    if (answer.length > 0) {
+      result[fieldId] = answer;
+    }
+  });
+  return result;
+}
+
 function MaestroApp() {
+  const [courses, setCourses] = useState<CourseDefinition[]>(INITIAL_COURSE_CATALOG);
   const [selectedCourseId, setSelectedCourseId] = useState(INITIAL_COURSE_CATALOG[0].id);
   const [selectedLessonNumber, setSelectedLessonNumber] = useState(1);
   const [activeSection, setActiveSection] = useState<LearningSection>("overview");
@@ -49,9 +68,17 @@ function MaestroApp() {
   const [solutionArea, setSolutionArea] = useState<SolutionArea>("coursebook");
   const [status, setStatus] = useState("");
   const [contextSyncState, setContextSyncState] = useState<"connecting" | "syncing" | "synced" | "error">("connecting");
+  const [tutorContext, setTutorContext] = useState<TutorLearningContext | null>(null);
+  const [materialLoading, setMaterialLoading] = useState(false);
+  const [materialError, setMaterialError] = useState("");
+  const [exerciseResponses, setExerciseResponses] = useState<Record<string, string>>({});
+  const [selectedExerciseId, setSelectedExerciseId] = useState("");
+  const [exerciseEvaluation, setExerciseEvaluation] = useState<ExerciseEvaluation | null>(null);
+  const [exerciseStatus, setExerciseStatus] = useState("");
+  const [refreshingMaterial, setRefreshingMaterial] = useState(false);
 
   const { app, isConnected, error } = useApp({
-    appInfo: { name: "Maestro", version: "0.2.0" },
+    appInfo: { name: "Maestro", version: "0.3.0" },
     capabilities: {},
     onAppCreated: (createdApp) => {
       createdApp.onerror = (appError) => {
@@ -60,12 +87,53 @@ function MaestroApp() {
     }
   });
 
-  const interactionService = useMemo(
-    () => app ? new MaestroInteractionService(new McpHostGateway(app)) : null,
+  const hostGateway = useMemo(
+    () => app ? new McpHostGateway(app) : null,
     [app]
   );
 
-  const selectedCourse = INITIAL_COURSE_CATALOG.find(course => course.id === selectedCourseId)
+  const interactionService = useMemo(
+    () => hostGateway ? new MaestroInteractionService(hostGateway) : null,
+    [hostGateway]
+  );
+
+  const learningService = useMemo(
+    () => hostGateway ? new MaestroLearningService(hostGateway) : null,
+    [hostGateway]
+  );
+
+  useEffect(() => {
+    if (!learningService || !isConnected) {
+      return;
+    }
+
+    let cancelled = false;
+    learningService.listCourses()
+      .then(loadedCourses => {
+        if (cancelled || loadedCourses.length === 0) {
+          return;
+        }
+        setCourses(loadedCourses);
+        setSelectedCourseId(currentCourseId =>
+          loadedCourses.some(course => course.id === currentCourseId)
+            ? currentCourseId
+            : loadedCourses[0].id
+        );
+      })
+      .catch((loadError: unknown) => {
+        if (!cancelled) {
+          setStatus("Der Kurskatalog konnte nicht aus dem Maestro-Backend geladen werden.");
+          console.error("Could not load the Maestro course catalog", loadError);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [learningService, isConnected]);
+
+  const selectedCourse = courses.find(course => course.id === selectedCourseId)
+    ?? courses[0]
     ?? INITIAL_COURSE_CATALOG[0];
 
   const selectedLesson = selectedCourse.lessons.find(lesson => lesson.number === selectedLessonNumber)
@@ -119,6 +187,46 @@ function MaestroApp() {
   }), [activeSection, pageContext, selectedCourse, selectedLesson]);
 
   useEffect(() => {
+    if (!learningService || !isConnected) {
+      setTutorContext(null);
+      setMaterialLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setMaterialLoading(true);
+    setMaterialError("");
+
+    learningService.loadTutorContext(learningContext)
+      .then(loadedContext => {
+        if (!cancelled) {
+          setTutorContext(loadedContext);
+          setSelectedExerciseId(currentExerciseId =>
+            loadedContext.exercises.some(exercise => exercise.id === currentExerciseId)
+              ? currentExerciseId
+              : loadedContext.exercises[0]?.id ?? ""
+          );
+        }
+      })
+      .catch((loadError: unknown) => {
+        if (!cancelled) {
+          setTutorContext(null);
+          setMaterialError("Der Lerninhalt konnte nicht aus dem Maestro-Backend geladen werden.");
+          console.error("Could not load the selected Maestro learning material", loadError);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setMaterialLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [learningService, isConnected, learningContext]);
+
+  useEffect(() => {
     if (!interactionService) {
       setContextSyncState("connecting");
       return;
@@ -128,7 +236,7 @@ function MaestroApp() {
     setContextSyncState("syncing");
 
     const timeoutId = window.setTimeout(() => {
-      interactionService.synchronizeContext(learningContext)
+      interactionService.synchronizeContext(learningContext, tutorContext)
         .then(() => {
           if (!cancelled) {
             setContextSyncState("synced");
@@ -146,7 +254,7 @@ function MaestroApp() {
       cancelled = true;
       window.clearTimeout(timeoutId);
     };
-  }, [interactionService, learningContext]);
+  }, [interactionService, learningContext, tutorContext]);
 
   const resetPagePositions = useCallback(() => {
     setPageIndexes({ ...INITIAL_PAGE_INDEXES });
@@ -180,6 +288,10 @@ function MaestroApp() {
     }));
   }, []);
 
+  const selectedExercise = tutorContext?.exercises.find(
+    exercise => exercise.id === selectedExerciseId
+  ) ?? tutorContext?.exercises[0] ?? null;
+
   const handleStartLesson = useCallback(async () => {
     if (!interactionService) {
       setStatus("Die Verbindung zu ChatGPT wird noch hergestellt.");
@@ -188,13 +300,140 @@ function MaestroApp() {
 
     try {
       setStatus("");
-      await interactionService.startLesson(learningContext);
+      await interactionService.startLesson(learningContext, tutorContext);
       setStatus("Der Unterricht wurde an ChatGPT übergeben. Du kannst auch direkt im Chat schreiben.");
     } catch (startError) {
       console.error("Could not start the Maestro lesson", startError);
       setStatus("Der Unterricht konnte nicht gestartet werden.");
     }
-  }, [interactionService, learningContext]);
+  }, [interactionService, learningContext, tutorContext]);
+
+  const handleRefreshMaterial = useCallback(async () => {
+    if (!learningService) {
+      setStatus("Das Maestro-Backend ist noch nicht verbunden.");
+      return;
+    }
+
+    setRefreshingMaterial(true);
+    setStatus("Die ausgewählte Lektion wird aus Hueber aktualisiert …");
+    try {
+      const summary = await learningService.refreshLessonMaterial(
+        selectedCourse.id,
+        selectedLesson.number
+      );
+      const refreshedContext = await learningService.loadTutorContext(learningContext);
+      setTutorContext(refreshedContext);
+      setMaterialError("");
+      setStatus(
+        "Material aktualisiert: " + summary.coursebookPageCount + " Kursbuchseiten, "
+        + summary.workbookPageCount + " Arbeitsbuchseiten, "
+        + summary.exerciseCount + " Aufgaben und "
+        + summary.indexedDocumentCount + " Suchdokumente."
+      );
+    } catch (refreshError) {
+      setStatus("Das Lernmaterial konnte nicht aktualisiert werden.");
+      console.error("Could not refresh the selected Maestro lesson", refreshError);
+    } finally {
+      setRefreshingMaterial(false);
+    }
+  }, [learningService, learningContext, selectedCourse.id, selectedLesson.number]);
+
+  const handleSaveExerciseAnswer = useCallback(async () => {
+    const responses = nonEmptyResponses(exerciseResponses);
+    if (!learningService || !selectedExercise || Object.keys(responses).length === 0) {
+      return;
+    }
+
+    try {
+      await learningService.saveExerciseAnswer(
+        selectedCourse.id,
+        selectedLesson.number,
+        selectedExercise.id,
+        responses
+      );
+      setExerciseStatus("Deine Antwort wurde im Maestro-Backend gespeichert.");
+    } catch (saveError) {
+      setExerciseStatus("Deine Antwort konnte nicht gespeichert werden.");
+      console.error("Could not save the learner answer", saveError);
+    }
+  }, [
+    learningService,
+    selectedExercise,
+    exerciseResponses,
+    selectedCourse.id,
+    selectedLesson.number
+  ]);
+
+  const handleEvaluateExerciseAnswer = useCallback(async () => {
+    const responses = nonEmptyResponses(exerciseResponses);
+    if (!learningService || !selectedExercise || Object.keys(responses).length === 0) {
+      return;
+    }
+
+    try {
+      await learningService.saveExerciseAnswer(
+        selectedCourse.id,
+        selectedLesson.number,
+        selectedExercise.id,
+        responses
+      );
+      const result = await learningService.evaluateExerciseAnswer(
+        selectedCourse.id,
+        selectedLesson.number,
+        selectedExercise.id
+      );
+      setExerciseEvaluation(result);
+      setExerciseStatus("Die Antwort wurde durch das Backend geprüft.");
+    } catch (evaluationError) {
+      setExerciseStatus("Die Antwort konnte nicht geprüft werden.");
+      console.error("Could not evaluate the learner answer", evaluationError);
+    }
+  }, [
+    learningService,
+    selectedExercise,
+    exerciseResponses,
+    selectedCourse.id,
+    selectedLesson.number
+  ]);
+
+  useEffect(() => {
+    setExerciseResponses({});
+    setExerciseEvaluation(null);
+    setExerciseStatus("");
+  }, [selectedCourseId, selectedLessonNumber, activeSection, selectedExerciseId]);
+
+  useEffect(() => {
+    if (!learningService || !selectedExercise) {
+      setExerciseResponses({});
+      return;
+    }
+
+    let cancelled = false;
+    setExerciseResponses({});
+
+    learningService.loadExerciseAnswer(
+      selectedCourse.id,
+      selectedLesson.number,
+      selectedExercise.id
+    ).then(savedAnswer => {
+      if (!cancelled) {
+        setExerciseResponses(savedAnswer.responses ?? {});
+      }
+    }).catch(() => {
+      if (!cancelled) {
+        setExerciseResponses({});
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    learningService,
+    selectedExercise?.id,
+    selectedCourse.id,
+    selectedLesson.number
+  ]);
 
   const renderActiveSection = () => {
     switch (activeSection) {
@@ -209,8 +448,11 @@ function MaestroApp() {
               pageIndex,
               selectedLesson.coursebookPages
             )}
-            emptyTitle="Kursbuchseite noch nicht geladen"
-            emptyDescription="Die ausgewählte Seite wird hier mit dem Originaltext, dem PDF-Layout und den erkannten Aufgaben angezeigt, sobald der Learning Service angebunden ist."
+            emptyTitle="Kursbuchseite noch nicht importiert"
+            emptyDescription="Importiere die ausgewählte Lektion, um den Originaltext und die erkannte PDF-Struktur anzuzeigen."
+            page={tutorContext?.pages[0] ?? null}
+            loading={materialLoading}
+            error={materialError}
           />
         );
 
@@ -225,28 +467,52 @@ function MaestroApp() {
               pageIndex,
               selectedLesson.workbookPages
             )}
-            emptyTitle="Arbeitsbuchseite noch nicht geladen"
-            emptyDescription="Hier erscheinen später die Originalaufgaben mit interaktiven Antwortfeldern und Stifteingabe."
+            emptyTitle="Arbeitsbuchseite noch nicht importiert"
+            emptyDescription="Importiere die ausgewählte Lektion, um den Originaltext und die erkannte PDF-Struktur anzuzeigen."
+            page={tutorContext?.pages[0] ?? null}
+            loading={materialLoading}
+            error={materialError}
           />
         );
 
       case "audio":
-        return (
+        return tutorContext?.audioTracks.length ? (
+          <div className="audio-workspace">
+            {tutorContext.audioTracks.map(track => (
+              <article className="audio-track-card" key={track.title + "-" + track.pdfPageNumber}>
+                <span className="audio-track-icon">♫</span>
+                <div>
+                  <strong>{track.title}</strong>
+                  <span>PDF-Seite {track.pdfPageNumber}</span>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
           <EmptyWorkspace
             icon="♫"
-            title="Audios dieser Lektion"
-            description="Die Hueber-Audios gehören zur ausgewählten Lektion und werden unabhängig von der aktuellen Buchseite gesammelt angezeigt."
-            detail="Die AudioTrack-Daten enthalten bereits Titel, PDF-Seitenbezug und Medienreferenz."
+            title="Keine Audios geladen"
+            description="Für diese Lektion wurden keine Audio-Tracks im Backend gefunden."
+            detail="Die Audio-Metadaten werden zusammen mit dem übrigen Lernmaterial importiert."
           />
         );
 
       case "exercises":
         return (
-          <EmptyWorkspace
-            icon="✎"
-            title="Übungen dieser Lektion"
-            description="Die erkannten Übungen aus Kursbuch und Arbeitsbuch werden hier zusammengeführt. Antworten und handschriftliche Eingaben erhalten eine eigene Speicherung."
-            detail="Noch nicht bestätigte Übungskandidaten bleiben als prüfbedürftig gekennzeichnet."
+          <ExerciseWorkspace
+            exercises={tutorContext?.exercises ?? []}
+            selectedExerciseId={selectedExerciseId}
+            responses={exerciseResponses}
+            evaluation={exerciseEvaluation}
+            loading={materialLoading}
+            status={exerciseStatus}
+            onExerciseChange={setSelectedExerciseId}
+            onResponseChange={(fieldId, answer) => setExerciseResponses(current => ({
+              ...current,
+              [fieldId]: answer
+            }))}
+            onSaveAnswer={() => void handleSaveExerciseAnswer()}
+            onEvaluateAnswer={() => void handleEvaluateExerciseAnswer()}
           />
         );
 
@@ -267,6 +533,9 @@ function MaestroApp() {
                 ? selectedLesson.coursebookSolutionPages
                 : selectedLesson.workbookSolutionPages
             )}
+            page={tutorContext?.pages[0] ?? null}
+            loading={materialLoading}
+            error={materialError}
           />
         );
 
@@ -307,7 +576,7 @@ function MaestroApp() {
               value={selectedCourse.id}
               onChange={(event) => handleCourseChange(event.target.value)}
             >
-              {INITIAL_COURSE_CATALOG.map(course => (
+              {courses.map(course => (
                 <option key={course.id} value={course.id}>{course.title}</option>
               ))}
             </select>
@@ -331,10 +600,19 @@ function MaestroApp() {
           </select>
 
           <button
+            className="secondary-button"
+            type="button"
+            onClick={() => void handleRefreshMaterial()}
+            disabled={!learningService || refreshingMaterial || materialLoading}
+            title="Importiere die ausgewählte Lektion erneut aus Hueber und baue den Suchindex neu auf."
+          >
+            {refreshingMaterial ? "Aktualisiere …" : "Material aktualisieren"}
+          </button>
+          <button
             className="primary-button"
             type="button"
             onClick={() => void handleStartLesson()}
-            disabled={!app}
+            disabled={!app || materialLoading}
           >
             Unterricht starten <span aria-hidden="true">↗</span>
           </button>

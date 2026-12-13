@@ -63,6 +63,18 @@ public final class MaestroBackendClient {
                 .body(String.class);
     }
 
+    public String loadExerciseAnswer(String courseId, int lessonNumber, String exerciseId) {
+        return restClient.get()
+                .uri(
+                        "/api/v1/courses/{courseId}/lessons/{lessonNumber}/exercises/{exerciseId}/answer",
+                        courseId,
+                        lessonNumber,
+                        exerciseId
+                )
+                .retrieve()
+                .body(String.class);
+    }
+
     public String saveExerciseAnswer(
             String courseId,
             int lessonNumber,

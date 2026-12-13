@@ -1,6 +1,7 @@
 package com.aresstack.maestro.mcp.app;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.mcp.annotation.McpTool;
 
 import java.util.List;
 import java.util.Map;
@@ -18,9 +19,16 @@ class MaestroAppMetadataTest {
         Map<String, Object> metadata = new MaestroToolMetaProvider().getMeta();
         Map<?, ?> uiMetadata = (Map<?, ?>) metadata.get("ui");
 
-        assertEquals("ui://maestro/home-v2", MaestroApp.RESOURCE_URI);
+        assertEquals("ui://maestro/home-v3", MaestroApp.RESOURCE_URI);
         assertEquals(MaestroApp.RESOURCE_URI, uiMetadata.get("resourceUri"));
         assertTrue(((List<?>) uiMetadata.get("visibility")).contains("model"));
+    }
+
+    @Test
+    void exposesVersionedLaunchTool() throws NoSuchMethodException {
+        McpTool launchTool = MaestroApp.class.getMethod("openMaestro").getAnnotation(McpTool.class);
+
+        assertEquals("open_maestro_v3", launchTool.name());
     }
 
     @Test
