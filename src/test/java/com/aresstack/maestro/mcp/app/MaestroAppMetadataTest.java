@@ -19,7 +19,7 @@ class MaestroAppMetadataTest {
         Map<String, Object> metadata = new MaestroToolMetaProvider().getMeta();
         Map<?, ?> uiMetadata = (Map<?, ?>) metadata.get("ui");
 
-        assertEquals("ui://maestro/home-v10", MaestroApp.RESOURCE_URI);
+        assertEquals("ui://maestro/home-v11", MaestroApp.RESOURCE_URI);
         assertEquals(MaestroApp.RESOURCE_URI, uiMetadata.get("resourceUri"));
         assertTrue(((List<?>) uiMetadata.get("visibility")).contains("model"));
     }
@@ -28,7 +28,7 @@ class MaestroAppMetadataTest {
     void exposesVersionedLaunchTool() throws NoSuchMethodException {
         McpTool launchTool = MaestroApp.class.getMethod("openMaestro").getAnnotation(McpTool.class);
 
-        assertEquals("open_maestro_v10", launchTool.name());
+        assertEquals("open_maestro_v11", launchTool.name());
     }
 
     @Test
