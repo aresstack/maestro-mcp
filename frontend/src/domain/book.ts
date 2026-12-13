@@ -1,0 +1,190 @@
+/**
+ * Datentypen der Buchansicht, wie sie die Maestro-Werkzeuge liefern.
+ * Koordinaten sind PDF-Punkte mit Ursprung unten links.
+ */
+
+export interface Bounds {
+  left: number;
+  bottom: number;
+  right: number;
+  top: number;
+}
+
+export interface Chapter {
+  title: string;
+  pdfPageNumber: number;
+  children: Chapter[];
+}
+
+export interface Lesson {
+  number: number;
+  title: string;
+  coursebookFirstPage: number;
+  coursebookLastPage: number;
+  workbookFirstPage: number;
+  workbookLastPage: number;
+}
+
+export interface BookmarkEntry {
+  pdfPageNumber: number;
+  label: string;
+}
+
+export interface BookOutline {
+  courseId: string;
+  title: string;
+  documentAvailable: boolean;
+  pageCount: number;
+  pageLabels: string[];
+  chapters: Chapter[];
+  lessons: Lesson[];
+  bookmarks: BookmarkEntry[];
+}
+
+export interface FieldEvaluation {
+  fieldId: string;
+  verdict: "CORRECT" | "PARTIALLY_CORRECT" | "INCORRECT" | "UNCERTAIN";
+  /** Hinweis zur Selbstkorrektur; die Lösung selbst liefert der Server der App nicht. */
+  hint: string;
+  mistakeCategory: string;
+}
+
+export interface ExerciseEvaluation {
+  verdict: string;
+  score: number;
+  feedback: string;
+  fields: FieldEvaluation[];
+}
+
+export interface AnswerField {
+  id: string;
+  partMarker: string;
+  context: string;
+  bounds: Bounds;
+  hidden: boolean;
+  response: string;
+}
+
+export interface PageExercise {
+  id: string;
+  number: number;
+  heading: string;
+  type: string;
+  bounds: Bounds;
+  answerFields: AnswerField[];
+  evaluation: ExerciseEvaluation | null;
+}
+
+export type AnnotationTool = "INK" | "HIGHLIGHT" | "TEXT" | "COMMENT" | "COVER";
+
+export interface Annotation {
+  id: string;
+  tool: AnnotationTool;
+  argbColor: number;
+  strokeWidth: number;
+  points: number[];
+  bounds: Bounds;
+  text: string;
+  createdAtEpochMillis: number;
+}
+
+export interface AnnotationLayer {
+  annotations: Annotation[];
+  hiddenAnswerFieldKeys: string[];
+}
+
+export interface AudioTrack {
+  id: string;
+  title: string;
+}
+
+export interface BookPage {
+  courseId: string;
+  pdfPageNumber: number;
+  printedLabel: string;
+  lessonNumber: number;
+  section: string;
+  exercises: PageExercise[];
+  annotations: AnnotationLayer;
+  audioTracks: AudioTrack[];
+  widthPoints: number;
+  heightPoints: number;
+  bookmarked: boolean;
+  image: {
+    mimeType: string;
+    widthPixels: number;
+    heightPixels: number;
+    data: string;
+  };
+}
+
+export interface VocabularyCard {
+  id: string;
+  lessonNumber: number;
+  term: string;
+  translation: string;
+  article: string;
+  example: string;
+  repetitions: number;
+  learned: boolean;
+  difficult: boolean;
+}
+
+export interface LessonProgress {
+  lessonNumber: number;
+  title: string;
+  exercises: number;
+  answered: number;
+  evaluated: number;
+  correct: number;
+  partiallyCorrect: number;
+  incorrect: number;
+  averageScore: number;
+  completed: boolean;
+}
+
+export interface LearningSuggestion {
+  kind: string;
+  text: string;
+  lessonNumber: number;
+  pdfPageNumber: number;
+  exerciseId: string | null;
+}
+
+export interface ProgressReport {
+  lessons: LessonProgress[];
+  mistakes: Record<string, number>;
+  vocabulary: { total: number; fresh: number; due: number; learned: number; difficult: number };
+  suggestions: LearningSuggestion[];
+}
+
+/** Die Unterrichtsschritte, die ChatGPT als Lehrer über maestro_teach vorbereitet. */
+export type TeachingAction =
+  | "EXPLAIN_EXERCISE"
+  | "HINT"
+  | "CHECK_ANSWER"
+  | "EXPLAIN_MISTAKE"
+  | "SHOW_SOLUTION"
+  | "SIMILAR_EXAMPLE"
+  | "QUIZ"
+  | "DIALOG"
+  | "GRAMMAR_REVIEW"
+  | "SUGGEST_ACTIVITY";
+
+export const MISTAKE_LABELS: Record<string, string> = {
+  GRAMMAR: "Grammatik",
+  SPELLING: "Rechtschreibung",
+  WORD_CHOICE: "Wortwahl",
+  CONJUGATION: "Verbkonjugation",
+  WORD_ORDER: "Satzstellung",
+  MISSING_WORD: "fehlendes Wort",
+  CONTENT: "inhaltlich falsch",
+  OTHER: "sonstiger Fehler"
+};
+
+export function lessonOfPage(lessons: Lesson[], pdfPageNumber: number): Lesson | null {
+  return lessons.find(lesson =>
+    (pdfPageNumber >= lesson.coursebookFirstPage && pdfPageNumber <= lesson.coursebookLastPage)
+    || (pdfPageNumber >= lesson.workbookFirstPage && pdfPageNumber <= lesson.workbookLastPage)
+  ) ?? null;
+}

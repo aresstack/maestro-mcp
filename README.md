@@ -89,8 +89,25 @@ Audio metadata is available through the shared core. Audio playback in the React
 | `maestro_load_exercise_answer` | Load previously saved learner responses |
 | `maestro_save_exercise_answer` | Persist learner responses |
 | `maestro_search_lesson_content` | Search indexed lesson content and return original PDF locations |
+| `maestro_teach` | Unterrichtsschritt für ChatGPT als Lehrer vorbereiten (Regeln und Lernkontext) |
+| `maestro_record_evaluation` | Bewertung von ChatGPT speichern |
+| `maestro_open_page`, `maestro_write_answer` | Buchseite mit Lücken lesen, Antwort in eine Lücke schreiben |
+| `maestro_progress` | Lernfortschritt und Vorschläge |
+| `maestro_vocabulary_due`, `maestro_vocabulary_review`, `maestro_vocabulary_add` | Vokabeltrainer |
 
-The UI resource is `ui://maestro/home-v5`, referenced by the MCP launch tool `open_maestro_v5`.
+Nur für die App (für ChatGPT unsichtbar): `maestro_app_outline`, `maestro_app_page` (Seitenbild mit Lücken und
+Markierungen), `maestro_app_save_answer`, `maestro_app_save_annotations`, `maestro_app_toggle_bookmark`.
+
+## Oberfläche
+
+Die App zeigt das Buch wie das Desktop-Programm: Kapitelauswahl, Seitenwahl, Zoom, Vollbild, Lesezeichen, die
+gerenderte Buchseite mit ausfüllbaren Lücken sowie Stift, Textmarker, Text, Kommentar, Abdecken und Löschen mit
+Rückgängig/Wiederholen. Die Seitenleiste enthält Aufgaben, Inhalt, Lesezeichen, Vokabeltrainer und Fortschritt;
+im Vollbild ist sie dauerhaft sichtbar, im Chat legt sie sich über die Seite. Die Lehrerleiste schickt
+Unterrichtswünsche (Erklären, Hinweis, Prüfen, Fehler erklären, Beispiel, Lösung, Abfragen, Dialog, Grammatik,
+Was als Nächstes?) als Nachricht an ChatGPT; der Lernstand wird bei jedem Seiten- oder Aufgabenwechsel übertragen.
+
+The UI resource is `ui://maestro/home-v6`, referenced by the MCP launch tool `open_maestro_v6`.
 
 ## Security and service configuration
 
