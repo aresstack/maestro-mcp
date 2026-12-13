@@ -3,11 +3,17 @@ package com.aresstack.maestro.mcp.backend;
 import com.aresstack.maestro.application.LearningIdentity;
 import com.aresstack.maestro.application.LearningIdentityProvider;
 import com.aresstack.maestro.application.MaestroLearningFacade;
+import com.aresstack.maestro.application.audio.AudioByteRange;
+import com.aresstack.maestro.application.audio.AudioStream;
+import com.aresstack.maestro.application.audio.AudioStreamSource;
+import com.aresstack.maestro.application.sync.MaestroSyncFacade;
+import com.aresstack.maestro.application.sync.SyncReport;
 import com.aresstack.maestro.application.workbook.Bookmark;
 import com.aresstack.maestro.application.workbook.CourseDocumentOutline;
 import com.aresstack.maestro.application.workbook.CourseOutlineEntry;
 import com.aresstack.maestro.application.workbook.MaestroWorkbookFacade;
 import com.aresstack.maestro.application.workbook.WorkbookPage;
+import com.aresstack.maestro.domain.course.AudioTrack;
 import com.aresstack.maestro.domain.course.CourseDefinition;
 import com.aresstack.maestro.domain.course.LessonDefinition;
 import com.aresstack.maestro.domain.exercise.Exercise;
@@ -27,6 +33,7 @@ import javax.imageio.stream.MemoryCacheImageOutputStream;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -46,25 +53,33 @@ public class MaestroWorkbookAppTools {
     /** Breite einer Standardseite des Lehrwerks in PDF-Punkten; daraus ergibt sich die Auflösung. */
     private static final double REFERENCE_PAGE_WIDTH = 595.0;
     private static final float JPEG_QUALITY = 0.86f;
+    /** Größe eines Audio-Abschnitts; größere Werkzeugantworten reicht ChatGPT nicht zuverlässig durch. */
+    private static final int AUDIO_CHUNK = 512 * 1024;
 
     private final MaestroWorkbookFacade workbook;
     private final MaestroLearningFacade learning;
     private final LearningIdentityProvider identityProvider;
     private final LearningApiMapper mapper;
     private final ObjectMapper objectMapper;
+    private final AudioStreamSource audio;
+    private final MaestroSyncFacade sync;
 
     public MaestroWorkbookAppTools(
             MaestroWorkbookFacade workbook,
             MaestroLearningFacade learning,
             LearningIdentityProvider identityProvider,
             LearningApiMapper mapper,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            AudioStreamSource audio,
+            MaestroSyncFacade sync) {
 
         this.workbook = Objects.requireNonNull(workbook, "workbook");
         this.learning = Objects.requireNonNull(learning, "learning");
         this.identityProvider = Objects.requireNonNull(identityProvider, "identityProvider");
         this.mapper = Objects.requireNonNull(mapper, "mapper");
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper");
+        this.audio = Objects.requireNonNull(audio, "audio");
+        this.sync = Objects.requireNonNull(sync, "sync");
     }
 
     @McpTool(
@@ -137,6 +152,87 @@ public class MaestroWorkbookAppTools {
         picture.put("heightPixels", image.getHeight());
         picture.put("data", Base64.getEncoder().encodeToString(jpeg(image)));
         result.put("image", picture);
+        return toJson(result);
+    }
+
+    @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
+            name = "maestro_app_page_state",
+            title = "Lernstand der sichtbaren Seiten laden",
+            description = "Nur für die Maestro-App: Aufgaben, Antworten, Bewertungen und Markierungen einiger Seiten "
+                    + "ohne Bild, damit die App Änderungen aus dem Chat übernimmt.",
+            metaProvider = MaestroAppOnlyToolMetaProvider.class
+    )
+    public String pageState(
+            @McpToolParam(description = "Kurs-ID.") String courseId,
+            @McpToolParam(description = "PDF-Seitennummern, höchstens acht.") List<Integer> pdfPageNumbers) {
+
+        LearningIdentity identity = identity();
+        List<Object> pages = new ArrayList<Object>();
+        for (Integer number : pdfPageNumbers.subList(0, Math.min(8, pdfPageNumbers.size()))) {
+            pages.add(mapper.page(workbook.openPage(identity, courseId, number)));
+        }
+        Map<String, Object> result = new LinkedHashMap<String, Object>();
+        result.put("pages", pages);
+        return toJson(result);
+    }
+
+    @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
+            name = "maestro_app_audio",
+            title = "Hörtext für die App laden",
+            description = "Nur für die Maestro-App: einen Abschnitt eines Hörtexts als Base64; die App setzt die "
+                    + "Abschnitte zusammen und spielt sie ab.",
+            metaProvider = MaestroAppOnlyToolMetaProvider.class
+    )
+    public String audioChunk(
+            @McpToolParam(description = "Kurs-ID.") String courseId,
+            @McpToolParam(description = "Lektionsnummer.") int lessonNumber,
+            @McpToolParam(description = "Kennung des Hörtexts.") String audioTrackId,
+            @McpToolParam(required = false, description = "Erstes Byte des Abschnitts, beginnend bei 0.") Long offset) {
+
+        AudioTrack track = learning.findAudioTrack(courseId, lessonNumber, audioTrackId)
+                .orElseThrow(() -> new IllegalArgumentException("Unbekannter Hörtext: " + audioTrackId));
+        long start = offset == null ? 0 : Math.max(0, offset);
+        AudioByteRange range = AudioByteRange.parse("bytes=" + start + "-" + (start + AUDIO_CHUNK - 1)).orElseThrow();
+        try (AudioStream stream = audio.open(track, range); InputStream content = stream.content()) {
+            long total;
+            if (stream.statusCode() == 206 && stream.contentRange() != null) {
+                total = Long.parseLong(stream.contentRange().substring(stream.contentRange().lastIndexOf('/') + 1));
+            } else {
+                // Die Quelle hat den Bereich nicht beachtet und liefert die ganze Datei: bis zum Abschnitt vorspulen.
+                total = stream.contentLength();
+                content.skipNBytes(start);
+            }
+            byte[] bytes = content.readNBytes(AUDIO_CHUNK);
+            Map<String, Object> result = new LinkedHashMap<String, Object>();
+            result.put("contentType", stream.contentType());
+            result.put("offset", start);
+            result.put("length", bytes.length);
+            result.put("totalBytes", total >= 0 ? total : start + bytes.length);
+            result.put("data", Base64.getEncoder().encodeToString(bytes));
+            return toJson(result);
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Der Hörtext konnte nicht gelesen werden.", exception);
+        }
+    }
+
+    @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = false, idempotentHint = true, openWorldHint = true),
+            name = "maestro_app_sync",
+            title = "Mit Hueber abgleichen",
+            description = "Nur für die Maestro-App: Antworten und Markierungen mit dem Hueber-Reader abgleichen. Bei "
+                    + "Antworten gewinnt Maestro, bei widersprüchlichen Zeichnungen bleiben beide Fassungen erhalten.",
+            metaProvider = MaestroAppOnlyToolMetaProvider.class
+    )
+    public String synchronize(@McpToolParam(description = "Kurs-ID.") String courseId) {
+        SyncReport report = sync.synchronize(identity(), courseId);
+        Map<String, Object> result = new LinkedHashMap<String, Object>();
+        result.put("uploaded", report.uploaded());
+        result.put("downloaded", report.downloaded());
+        result.put("deletedRemotely", report.deletedRemotely());
+        result.put("deletedLocally", report.deletedLocally());
+        result.put("conflicts", report.conflicts());
         return toJson(result);
     }
 

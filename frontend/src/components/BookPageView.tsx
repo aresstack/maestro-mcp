@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import type { Annotation, AnnotationLayer, Bounds, BookPage, FieldEvaluation, PageExercise } from "../domain/book";
 
 /** Zeichenwerkzeug; {@code null} heißt: Lücken ausfüllen und Aufgaben auswählen. */
@@ -197,6 +197,12 @@ export function BookPageView({
     }
   };
 
+  /** Rechtsklick auf eine falsch erkannte Lücke blendet sie aus; „Rückgängig“ und der Einblende-Knopf holen sie zurück. */
+  const hideField = (event: ReactMouseEvent, exercise: PageExercise, fieldId: string) => {
+    event.preventDefault();
+    onLayerChange({ ...layer, hiddenAnswerFieldKeys: [...layer.hiddenAnswerFieldKeys, exercise.id + "#" + fieldId] });
+  };
+
   const commitDraft = () => {
     if (draft && draft.text.trim()) {
       const lines = draft.text.split("\n").length;
@@ -319,7 +325,7 @@ export function BookPageView({
       </svg>
 
       {page.exercises.map(exercise => exercise.answerFields
-        .filter(field => !field.hidden && !layer.hiddenAnswerFieldKeys.includes(exercise.id + "#" + field.id))
+        .filter(field => !layer.hiddenAnswerFieldKeys.includes(exercise.id + "#" + field.id))
         .map(field => {
           const evaluation: FieldEvaluation | undefined =
             exercise.evaluation?.fields.find(item => item.fieldId === field.id);
@@ -345,6 +351,7 @@ export function BookPageView({
                   onSelectExercise(exercise.id);
                   onAnswerChange(exercise, field.id, checked ? "" : "x");
                 }}
+                onContextMenu={event => hideField(event, exercise, field.id)}
               >
                 {checked && (
                   <svg viewBox="0 0 10 10" aria-hidden="true">
@@ -361,12 +368,14 @@ export function BookPageView({
                 + (exercise.id === selectedExerciseId ? " mx-blank--selected" : "")}
               style={{ ...box(field.bounds), fontSize: Math.max(9, (field.bounds.top - field.bounds.bottom) * scale * 0.68) }}
               value={field.response}
+              data-field-key={page.pdfPageNumber + "#" + exercise.id + "#" + field.id}
               title={tooltip || undefined}
               spellCheck={false}
               autoComplete="off"
               aria-label={"Aufgabe " + exercise.number + ", Lücke " + field.id}
               onFocus={() => onSelectExercise(exercise.id)}
               onChange={event => onAnswerChange(exercise, field.id, event.target.value)}
+              onContextMenu={event => hideField(event, exercise, field.id)}
             />
           );
         }))}
@@ -397,6 +406,19 @@ export function BookPageView({
           />
         )}
       </svg>
+
+      {layer.hiddenAnswerFieldKeys.length > 0 && (
+        <button
+          type="button"
+          className="mx-unhide"
+          title="Lücken, die du als „kein Antwortfeld“ ausgeblendet hast, wieder anzeigen"
+          onClick={() => onLayerChange({ ...layer, hiddenAnswerFieldKeys: [] })}
+        >
+          {layer.hiddenAnswerFieldKeys.length === 1
+            ? "1 ausgeblendete Lücke einblenden"
+            : layer.hiddenAnswerFieldKeys.length + " ausgeblendete Lücken einblenden"}
+        </button>
+      )}
 
       {draft && (
         <textarea

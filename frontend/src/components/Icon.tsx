@@ -6,7 +6,7 @@ export type IconName =
   | "undo" | "redo" | "bookmark" | "bookmarkFilled" | "zoomIn" | "zoomOut" | "fullscreen"
   | "previous" | "next" | "check" | "hint" | "explain" | "solution" | "example" | "quiz"
   | "dialog" | "grammar" | "compass" | "list" | "contents" | "cards" | "chart" | "close"
-  | "pageSize" | "up" | "down" | "send";
+  | "pageSize" | "up" | "down" | "send" | "sync";
 
 const PATHS: Record<IconName, string> = {
   sidebar: "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M9 4v16",
@@ -20,6 +20,7 @@ const PATHS: Record<IconName, string> = {
   undo: "M8 5L4 9l4 4 M4 9h9a6 6 0 0 1 0 12h-2",
   redo: "M16 5l4 4-4 4 M20 9h-9a6 6 0 0 0 0 12h2",
   bookmark: "M6 3h12v18l-6-5-6 5z",
+  sync: "M20 12a8 8 0 0 1-13.7 5.7 M4 12a8 8 0 0 1 13.7-5.7 M18 2.5V7h-4.5 M6 21.5V17h4.5",
   bookmarkFilled: "M6 3h12v18l-6-5-6 5z",
   zoomIn: "M9.5 3a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13z M14.5 14.5L21 21 M6.5 9.5h6 M9.5 6.5v6",
   zoomOut: "M9.5 3a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13z M14.5 14.5L21 21 M6.5 9.5h6",

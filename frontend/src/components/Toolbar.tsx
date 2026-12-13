@@ -40,6 +40,8 @@ interface ToolbarProps {
   onRedo: () => void;
   bookmarked: boolean;
   onBookmark: () => void;
+  syncing: boolean;
+  onSync: () => void;
   onZoomStep: (direction: number) => void;
   zooms: MenuChoice[];
   zoom: string;
@@ -138,6 +140,8 @@ export function Toolbar(props: ToolbarProps) {
         <ToolButton icon={props.bookmarked ? "bookmarkFilled" : "bookmark"} active={props.bookmarked}
           onClick={props.onBookmark}
           title={props.bookmarked ? "Lesezeichen dieser Seite entfernen" : "Lesezeichen für diese Seite setzen"} />
+        <ToolButton icon="sync" active={props.syncing} onClick={props.onSync}
+          title={props.syncing ? "Abgleich mit Hueber läuft …" : "Mit Hueber abgleichen (Antworten und Markierungen)"} />
       </Group>
 
       <Group vertical={vertical}>

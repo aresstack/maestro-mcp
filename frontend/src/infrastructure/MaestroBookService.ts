@@ -28,6 +28,22 @@ export class MaestroBookService {
     return this.gateway.callServerTool<BookPage>("maestro_app_page", { courseId, pdfPageNumber, widthPixels });
   }
 
+  /** Aufgaben, Antworten, Bewertungen und Markierungen einiger Seiten ohne Bild. */
+  public pageState(courseId: string, pdfPageNumbers: number[]): Promise<{ pages: Omit<BookPage, "image">[] }> {
+    return this.gateway.callServerTool("maestro_app_page_state", { courseId, pdfPageNumbers });
+  }
+
+  /** Einen Abschnitt eines Hörtexts laden; die Daten sind Base64-kodiert. */
+  public audioChunk(courseId: string, lessonNumber: number, audioTrackId: string, offset: number): Promise<{
+    contentType: string;
+    offset: number;
+    length: number;
+    totalBytes: number;
+    data: string;
+  }> {
+    return this.gateway.callServerTool("maestro_app_audio", { courseId, lessonNumber, audioTrackId, offset });
+  }
+
   public async saveAnswer(
     courseId: string,
     pdfPageNumber: number,
@@ -54,6 +70,13 @@ export class MaestroBookService {
     label: string
   ): Promise<{ bookmarked: boolean; bookmarks: BookmarkEntry[] }> {
     return this.gateway.callServerTool("maestro_app_toggle_bookmark", { courseId, pdfPageNumber, label });
+  }
+
+  /** Antworten und Markierungen mit dem Hueber-Reader abgleichen; dauert etwa eine Minute. */
+  public syncWithHueber(courseId: string): Promise<{
+    uploaded: number; downloaded: number; deletedRemotely: number; deletedLocally: number; conflicts: number;
+  }> {
+    return this.gateway.callServerTool("maestro_app_sync", { courseId });
   }
 
   public conversation(courseId: string): Promise<TeacherMessage[]> {

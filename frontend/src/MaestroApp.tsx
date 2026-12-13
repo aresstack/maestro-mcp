@@ -2,6 +2,7 @@ import { useApp } from "@modelcontextprotocol/ext-apps/react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { MaestroTeacher } from "./application/MaestroTeacher";
+import { AudioTracks } from "./components/AudioTracks";
 import { BookPageView } from "./components/BookPageView";
 import type { DrawingTool } from "./components/BookPageView";
 import { SidePanel } from "./components/SidePanel";
@@ -68,6 +69,10 @@ const ANSWER_SAVE_DELAY = 700;
 const ANNOTATION_SAVE_DELAY = 600;
 const REPLY_POLL_INTERVAL = 2500;
 const REPLY_TIMEOUT = 180000;
+/** So oft holt die App Änderungen aus dem Chat (diktierte Antworten, Bewertungen, Lehrerantworten). */
+const SYNC_INTERVAL = 6000;
+/** So lange nach einer eigenen Eingabe gilt der Wert in der App, damit ältere Serverstände ihn nicht überschreiben. */
+const LOCAL_EDIT_GRACE = 8000;
 const CSS_PIXELS_PER_POINT = 96 / 72;
 const LAST_PAGE_KEY = "maestro.lastPdfPage";
 const ZOOM_KEY = "maestro.zoom";
@@ -166,6 +171,7 @@ function MaestroApp() {
   const [teacherOpen, setTeacherOpen] = useState(read(TEACHER_KEY) !== "closed");
   const [messages, setMessages] = useState<TeacherMessage[]>([]);
   const [waiting, setWaiting] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [viewer, setViewer] = useState({ width: 800, height: 700 });
   const [scrollTop, setScrollTop] = useState(0);
@@ -178,6 +184,7 @@ function MaestroApp() {
   const redoStacks = useRef(new Map<number, AnnotationLayer[]>());
   const answerTimers = useRef(new Map<string, { timer: number; run: () => Promise<void> }>());
   const annotationTimers = useRef(new Map<number, { timer: number; run: () => Promise<void> }>());
+  const localEdits = useRef(new Map<string, number>());
   const startPage = useRef(0);
   const anchorPage = useRef(0);
   const laidOut = useRef(false);
@@ -385,6 +392,7 @@ function MaestroApp() {
     });
     setSelection({ page: page.pdfPageNumber, exerciseId: exercise.id });
     const key = page.pdfPageNumber + "#" + exercise.id + "#" + fieldId;
+    localEdits.current.set(key, Date.now());
     const existing = answerTimers.current.get(key);
     if (existing) {
       window.clearTimeout(existing.timer);
@@ -410,6 +418,7 @@ function MaestroApp() {
       redoStacks.current.set(pageNumber, []);
     }
     storePage({ ...page, annotations: layer });
+    localEdits.current.set(String(pageNumber), Date.now());
     const existing = annotationTimers.current.get(pageNumber);
     if (existing) {
       window.clearTimeout(existing.timer);
@@ -515,6 +524,79 @@ function MaestroApp() {
     }
   }, [service, courseId, messages]);
 
+  const visibleRef = useRef({ first: 0, last: 0, waiting: false, repliedAt: 0 });
+  visibleRef.current = { first: renderFirst, last: renderLast, waiting, repliedAt: latestTeacherReply(messages) };
+
+  /**
+   * Änderungen aus dem Chat übernehmen: Was ChatGPT dort einträgt oder bewertet, erscheint ohne Neuladen. Werte,
+   * die der Lernende gerade selbst bearbeitet, bleiben unangetastet.
+   */
+  useEffect(() => {
+    if (!service || !courseId) {
+      return;
+    }
+    let busy = false;
+    let tick = 0;
+    const recent = (key: string) => Date.now() - (localEdits.current.get(key) ?? 0) < LOCAL_EDIT_GRACE;
+    const sync = async () => {
+      if (busy || document.visibilityState === "hidden") {
+        return;
+      }
+      busy = true;
+      tick++;
+      try {
+        const { first, last, waiting: awaiting, repliedAt } = visibleRef.current;
+        const numbers: number[] = [];
+        for (let number = first; number <= last && numbers.length < 8; number++) {
+          if (pagesRef.current[number]) {
+            numbers.push(number);
+          }
+        }
+        if (numbers.length > 0) {
+          const focusedKey = (document.activeElement as HTMLElement | null)?.dataset?.fieldKey ?? "";
+          const state = await service.pageState(courseId, numbers);
+          state.pages.forEach(fresh => {
+            const local = pagesRef.current[fresh.pdfPageNumber];
+            if (!local) {
+              return;
+            }
+            const exercises = fresh.exercises.map(exercise => {
+              const mine = local.exercises.find(item => item.id === exercise.id);
+              return !mine ? exercise : {
+                ...exercise,
+                answerFields: exercise.answerFields.map(field => {
+                  const key = fresh.pdfPageNumber + "#" + exercise.id + "#" + field.id;
+                  const own = mine.answerFields.find(item => item.id === field.id);
+                  const keepOwn = own && (key === focusedKey || recent(key) || answerTimers.current.has(key));
+                  return keepOwn ? { ...field, response: own.response } : field;
+                })
+              };
+            });
+            const annotations = annotationTimers.current.has(fresh.pdfPageNumber)
+              || recent(String(fresh.pdfPageNumber)) ? local.annotations : fresh.annotations;
+            if (JSON.stringify(exercises) !== JSON.stringify(local.exercises)
+              || JSON.stringify(annotations) !== JSON.stringify(local.annotations)) {
+              storePage({ ...local, exercises, annotations });
+            }
+          });
+        }
+        // Lehrerantworten, die im Chat ausgelöst wurden; während die App selbst wartet, fragt awaitReply ab.
+        if (!awaiting && tick % 2 === 0) {
+          const history = await service.conversation(courseId);
+          if (latestTeacherReply(history) > repliedAt) {
+            setMessages(history);
+          }
+        }
+      } catch (error: unknown) {
+        console.warn("Abgleich mit dem Chat fehlgeschlagen", error);
+      } finally {
+        busy = false;
+      }
+    };
+    const timer = window.setInterval(() => { void sync(); }, SYNC_INTERVAL);
+    return () => window.clearInterval(timer);
+  }, [service, courseId, storePage]);
+
   const askTeacher = useCallback(async (action: TeachingAction, withExercise: boolean) => {
     if (!teacher || !contextPage) {
       return;
@@ -562,6 +644,38 @@ function MaestroApp() {
       setStatus("Lesezeichen nicht gespeichert: " + errorText(error));
     }
   }, [service, currentPage, courseId, lesson, labelOf, storePage]);
+
+  /** Mit dem Hueber-Reader abgleichen und danach die geladenen Seiten neu holen. */
+  const syncWithHueber = useCallback(async () => {
+    if (!service || !courseId || syncing) {
+      return;
+    }
+    setSyncing(true);
+    setStatus("Abgleich mit Hueber läuft – das dauert etwa eine Minute …");
+    try {
+      await flushSaves();
+      const report = await service.syncWithHueber(courseId);
+      const numbers = Object.keys(pagesRef.current).map(Number);
+      for (let index = 0; index < numbers.length; index += 8) {
+        const state = await service.pageState(courseId, numbers.slice(index, index + 8));
+        state.pages.forEach(fresh => {
+          const local = pagesRef.current[fresh.pdfPageNumber];
+          if (local) {
+            storePage({ ...local, exercises: fresh.exercises, annotations: fresh.annotations });
+          }
+        });
+      }
+      const changes = report.uploaded + report.downloaded + report.deletedRemotely + report.deletedLocally;
+      setStatus(changes === 0 ? "Abgleich mit Hueber: alles war schon gleich."
+        : "Abgleich mit Hueber: " + report.uploaded + " hochgeladen, " + report.downloaded + " übernommen, "
+          + (report.deletedRemotely + report.deletedLocally) + " gelöscht"
+          + (report.conflicts > 0 ? ", " + report.conflicts + " Konflikte (beide Fassungen behalten)" : "") + ".");
+    } catch (error: unknown) {
+      setStatus("Abgleich mit Hueber fehlgeschlagen: " + errorText(error));
+    } finally {
+      setSyncing(false);
+    }
+  }, [service, courseId, syncing, flushSaves, storePage]);
 
   const toggleFullscreen = useCallback(async () => {
     if (!app) {
@@ -704,6 +818,8 @@ function MaestroApp() {
       onRedo={() => undoOrRedo(false)}
       bookmarked={current?.bookmarked ?? false}
       onBookmark={() => void toggleBookmark()}
+      syncing={syncing}
+      onSync={() => void syncWithHueber()}
       onZoomStep={zoomStep}
       zooms={zoomChoices}
       zoom={String(zoom)}
@@ -773,7 +889,12 @@ function MaestroApp() {
                       onAnswerChange={(exercise, fieldId, text) => handleAnswerChange(page, exercise, fieldId, text)}
                       onLayerChange={layer => changeLayer(number, layer)}
                     />
-                  ) : (
+                  ) : null}
+                  {page && service && page.audioTracks.length > 0 && page.lessonNumber > 0 && (
+                    <AudioTracks service={service} courseId={courseId} lessonNumber={page.lessonNumber}
+                      tracks={page.audioTracks} />
+                  )}
+                  {!page && (
                     <div className="mx-placeholder">
                       {pageErrors[number]
                         ? "Seite " + labelOf(number) + " konnte nicht geladen werden: " + pageErrors[number]

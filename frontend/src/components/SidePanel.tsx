@@ -86,9 +86,11 @@ function ExercisesPanel({ page, selectedExerciseId, onSelectExercise }: SidePane
   return (
     <ul className="mx-list">
       {page.exercises.map(exercise => {
-        const fields = exercise.answerFields.filter(field => !field.hidden && field.kind !== "CHOICE");
+        const shown = exercise.answerFields
+          .filter(field => !page.annotations.hiddenAnswerFieldKeys.includes(exercise.id + "#" + field.id));
+        const fields = shown.filter(field => field.kind !== "CHOICE");
         const filled = fields.filter(field => field.response.trim()).length;
-        const choices = exercise.answerFields.filter(field => !field.hidden && field.kind === "CHOICE");
+        const choices = shown.filter(field => field.kind === "CHOICE");
         const checked = choices.filter(field => field.response.trim()).length;
         const verdict = exercise.evaluation?.verdict;
         return (
