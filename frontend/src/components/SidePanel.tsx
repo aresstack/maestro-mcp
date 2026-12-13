@@ -32,7 +32,6 @@ const VERDICT_LABELS: Record<string, string> = {
 interface SidePanelProps {
   tab: PanelTab;
   onTabChange: (tab: PanelTab) => void;
-  onClose: () => void;
   outline: BookOutline;
   page: BookPage | null;
   lessonNumber: number;
@@ -65,9 +64,6 @@ export function SidePanel(props: SidePanelProps) {
             <span>{tab.label}</span>
           </button>
         ))}
-        <button type="button" className="mx-panel-close" title="Seitenleiste schließen" onClick={props.onClose}>
-          <Icon name="close" size={16} />
-        </button>
       </div>
       <div className="mx-panel-body">
         {props.tab === "exercises" && <ExercisesPanel {...props} />}
