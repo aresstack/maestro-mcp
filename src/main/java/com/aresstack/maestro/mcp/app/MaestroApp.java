@@ -1,5 +1,6 @@
 package com.aresstack.maestro.mcp.app;
 
+import io.modelcontextprotocol.spec.McpSchema;
 import org.springframework.ai.mcp.annotation.McpResource;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.beans.factory.annotation.Value;
@@ -9,6 +10,7 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -59,7 +61,14 @@ public class MaestroApp {
             description = "Open the interactive Spanish learning workspace. Call this tool FIRST and ALONE in your turn: do not call any other tool before it in the same reply, because the ChatGPT mobile apps only display the workspace then. Use it when the learner wants to study a course, lesson, coursebook page, workbook exercise, audio track, answer key or grammar topic. The app synchronizes its current learning position with the chat, so the learner may also ask questions or request answer checks directly in the conversation.",
             metaProvider = MaestroToolMetaProvider.class
     )
-    public String openMaestro() {
-        return "Maestro ist geöffnet. Der Lernende kann Kurs, Lektion und Lernbereich auswählen. Berücksichtige bei jeder anschließenden Unterhaltung den von der App übermittelten aktuellen Lernkontext und übernimm die Rolle des Spanischlehrers.";
+    public McpSchema.CallToolResult openMaestro() {
+        // structuredContent sind die Werkzeugdaten der Oberfläche (window.openai.toolOutput); ohne sie gilt der
+        // Aufruf für die ChatGPT-Apps als nicht fertig geladen.
+        return McpSchema.CallToolResult.builder()
+                .addTextContent("Maestro ist geöffnet. Der Lernende kann Kurs, Lektion und Lernbereich auswählen. "
+                        + "Berücksichtige bei jeder anschließenden Unterhaltung den von der App übermittelten aktuellen "
+                        + "Lernkontext und übernimm die Rolle des Spanischlehrers.")
+                .structuredContent(Map.of("app", "maestro", "status", "open"))
+                .build();
     }
 }
