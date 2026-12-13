@@ -236,6 +236,9 @@ function MaestroApp() {
     }
     const context = app.getHostContext();
     const openai = (window as unknown as { openai?: Record<string, unknown> }).openai;
+    const rawResponseMetadata = openai?.toolResponseMetadata;
+    const responseMetadata = rawResponseMetadata && typeof rawResponseMetadata === "object"
+      ? rawResponseMetadata as Record<string, unknown> : null;
     void app.callServerTool({ name: "maestro_diagnose_report", arguments: { report: {
       source: "Maestro-App beim Start",
       device: navigator.userAgent,
@@ -248,7 +251,13 @@ function MaestroApp() {
       }),
       windowOpenai: JSON.stringify(openai ? {
         displayMode: openai.displayMode, maxHeight: openai.maxHeight, safeArea: openai.safeArea,
-        requestDisplayMode: typeof openai.requestDisplayMode
+        requestDisplayMode: typeof openai.requestDisplayMode,
+        toolOutput: openai.toolOutput ?? null,
+        toolResponseMetadata: responseMetadata ? {
+          status: responseMetadata.status,
+          hasCallToolResult: responseMetadata.call_tool_result != null,
+          hasMcpToolResult: responseMetadata.mcp_tool_result != null
+        } : null
       } : null)
     } } }).catch(() => undefined);
   }, [app, isConnected]);
@@ -341,6 +350,16 @@ function MaestroApp() {
       setZoom(width / naturalWidth);
     },
     swipeEnabled: () => tool === null,
+    onDoubleTap: y => {
+      // Zurück auf Seitenbreite; die angetippte Stelle bleibt auf derselben Höhe im Bild.
+      const element = viewerRef.current;
+      if (!element) {
+        return;
+      }
+      const factor = availableWidth / displayWidthRef.current;
+      pendingScroll.current = { top: (element.scrollTop + y) * factor - y, left: 0 };
+      setZoom("width");
+    },
     onOpenPanel: () => setPanelOpen(true),
     onClosePanel: () => setPanelOpen(false),
     attachKey: String(Boolean(outline)) + panelOpen

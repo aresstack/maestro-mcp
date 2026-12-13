@@ -13,6 +13,8 @@ interface TouchGestureOptions {
   swipeEnabled: () => boolean;
   onOpenPanel: () => void;
   onClosePanel: () => void;
+  /** Doppeltippen auf das Buch; y ist die Höhe der angetippten Stelle im Betrachter. */
+  onDoubleTap: (y: number) => void;
   /** Neu anbinden, sobald Betrachter oder Seitenleiste erscheinen. */
   attachKey: unknown;
 }
@@ -21,10 +23,14 @@ interface TouchGestureOptions {
 const EDGE = 36;
 /** Mindestweg eines Wischs in Pixeln. */
 const SWIPE = 70;
+/** Zwei Tipps gelten als Doppeltippen, wenn sie so schnell und so nah beieinander kommen. */
+const DOUBLE_TAP_MS = 300;
+const DOUBLE_TAP_DISTANCE = 30;
 
 /**
- * Touch-Gesten für Handy und Tablet: zwei Finger zoomen das Buch um den Punkt zwischen den Fingern, ein Wisch vom
- * linken Rand öffnet die Seitenleiste, ein Wisch nach links auf ihr schließt sie. Ein Finger scrollt wie gewohnt.
+ * Touch-Gesten für Handy und Tablet: zwei Finger zoomen das Buch um den Punkt zwischen den Fingern, Doppeltippen
+ * passt die Seite in die Breite ein, ein Wisch vom linken Rand öffnet die Seitenleiste, ein Wisch nach links auf ihr
+ * schließt sie. Ein Finger scrollt wie gewohnt.
  */
 export function useTouchGestures(options: TouchGestureOptions) {
   const latest = useRef(options);
@@ -83,7 +89,13 @@ export function useTouchGestures(options: TouchGestureOptions) {
     // Waagerechtes Wischen erkennt der Browser als Schwenken und bricht die Zeigerereignisse ab; deshalb laufen
     // die Wischgesten über Touch-Ereignisse, die bis zum Loslassen ankommen.
     let edgeStart: { x: number; y: number } | null = null;
+    let tapStart: { x: number; y: number; time: number } | null = null;
+    let lastTap: { x: number; y: number; time: number } | null = null;
     const onTouchStart = (event: TouchEvent) => {
+      // Lücken, Ankreuzfelder und Knöpfe behalten ihr eigenes Tippverhalten.
+      const interactive = (event.target as Element | null)?.closest("input, textarea, button, select, a");
+      tapStart = event.touches.length === 1 && !interactive
+        ? { x: event.touches[0].clientX, y: event.touches[0].clientY, time: Date.now() } : null;
       if (event.touches.length === 2) {
         // Verhindert, dass ChatGPT die ganze Seite zoomt.
         event.preventDefault();
@@ -97,6 +109,25 @@ export function useTouchGestures(options: TouchGestureOptions) {
       }
     };
     const onTouchEnd = (event: TouchEvent) => {
+      if (tapStart && event.touches.length === 0 && event.changedTouches.length === 1 && viewer) {
+        const touch = event.changedTouches[0];
+        const now = Date.now();
+        if (Math.hypot(touch.clientX - tapStart.x, touch.clientY - tapStart.y) < 10
+          && now - tapStart.time < DOUBLE_TAP_MS) {
+          if (lastTap && now - lastTap.time < DOUBLE_TAP_MS
+            && Math.hypot(touch.clientX - lastTap.x, touch.clientY - lastTap.y) < DOUBLE_TAP_DISTANCE
+            && latest.current.swipeEnabled()) {
+            const rect = viewer.getBoundingClientRect();
+            latest.current.onDoubleTap(touch.clientY - rect.top);
+            lastTap = null;
+          } else {
+            lastTap = { x: touch.clientX, y: touch.clientY, time: now };
+          }
+        } else {
+          lastTap = null;
+        }
+        tapStart = null;
+      }
       if (!edgeStart || event.touches.length > 0 || event.changedTouches.length !== 1) {
         return;
       }
