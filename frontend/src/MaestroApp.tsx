@@ -141,7 +141,7 @@ function exerciseArea(exercise: PageExercise): Bounds {
 function MaestroApp() {
   const { app, isConnected, error: connectionError } = useApp({
     appInfo: { name: "Maestro", version: "0.9.0" },
-    capabilities: {},
+    capabilities: { availableDisplayModes: ["inline", "fullscreen"] },
     onAppCreated: createdApp => {
       createdApp.onerror = appError => console.error("Fehler der Maestro-App", appError);
     }
@@ -173,6 +173,7 @@ function MaestroApp() {
   const [waiting, setWaiting] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [bottomInset, setBottomInset] = useState(0);
   const [viewer, setViewer] = useState({ width: 800, height: 700 });
   const [scrollTop, setScrollTop] = useState(0);
 
@@ -213,7 +214,12 @@ function MaestroApp() {
     if (!app) {
       return;
     }
-    const apply = () => setFullscreen(app.getHostContext()?.displayMode === "fullscreen");
+    // ChatGPT legt seine Eingabeleiste über den unteren Rand; der gemeldete Sicherheitsabstand hält ihn frei.
+    const apply = () => {
+      const context = app.getHostContext();
+      setFullscreen(context?.displayMode === "fullscreen");
+      setBottomInset(context?.safeAreaInsets?.bottom ?? 0);
+    };
     apply();
     app.onhostcontextchanged = apply;
   }, [app]);
@@ -681,9 +687,18 @@ function MaestroApp() {
     if (!app) {
       return;
     }
+    const wanted = fullscreen ? "inline" : "fullscreen";
+    const offered = app.getHostContext()?.availableDisplayModes;
+    if (offered && !offered.includes(wanted)) {
+      setStatus("ChatGPT bietet hier kein " + (wanted === "fullscreen" ? "Vollbild" : "Zurückschalten") + " an.");
+      return;
+    }
     try {
-      const result = await app.requestDisplayMode({ mode: fullscreen ? "inline" : "fullscreen" });
+      const result = await app.requestDisplayMode({ mode: wanted });
       setFullscreen(result.mode === "fullscreen");
+      if (result.mode !== wanted) {
+        setStatus("ChatGPT hat den Vollbildmodus abgelehnt (Anzeige bleibt „" + result.mode + "“).");
+      }
     } catch (error: unknown) {
       setStatus("Der Vollbildmodus ist hier nicht verfügbar: " + errorText(error));
     }
@@ -836,7 +851,8 @@ function MaestroApp() {
   );
 
   return (
-    <div ref={appRef} className={"mx-app mx-app--dock-" + dock + (fullscreen ? " mx-app--fullscreen" : "")}>
+    <div ref={appRef} className={"mx-app mx-app--dock-" + dock + (fullscreen ? " mx-app--fullscreen" : "")}
+      style={bottomInset > 0 ? { paddingBottom: bottomInset } : undefined}>
       {dock !== "right" && toolbar}
 
       <div className="mx-body">

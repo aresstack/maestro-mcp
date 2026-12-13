@@ -26,6 +26,8 @@ public class MaestroResourceMetaProvider implements MetaProvider {
                                 "resourceDomains", List.of()
                         )
                 ),
+                // Ohne diese Angabe bieten die ChatGPT-Apps auf dem Handy kein Vollbild an.
+                "openai/ui", Map.of("availableDisplayModes", List.of("inline", "fullscreen")),
                 "openai/widgetPrefersBorder", Boolean.TRUE,
                 "openai/widgetDomain", DOMAIN,
                 "openai/widgetCSP", Map.of(

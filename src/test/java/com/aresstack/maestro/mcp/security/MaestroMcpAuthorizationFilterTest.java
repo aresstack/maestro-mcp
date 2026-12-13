@@ -57,6 +57,27 @@ class MaestroMcpAuthorizationFilterTest {
     }
 
     @Test
+    void explainsToABrowserThatMaestroRunsInChatGptWithoutOpeningAnything() throws Exception {
+        MaestroMcpAuthorizationFilter filter = new MaestroMcpAuthorizationFilter(
+                rejectingAuthenticator(),
+                RESOURCE_METADATA_URL
+        );
+
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/");
+        request.addHeader("Accept", "text/html,application/xhtml+xml,*/*;q=0.8");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        assertEquals(401, response.getStatus());
+        assertTrue(response.getContentType().startsWith("text/html"));
+        assertTrue(response.getContentAsString().contains("Maestro läuft in ChatGPT"));
+        assertTrue(response.getHeader("WWW-Authenticate").contains(RESOURCE_METADATA_URL));
+        assertNull(chain.getRequest());
+    }
+
+    @Test
     void forwardsAuthenticatedRequestsAndTheirPrincipal() throws Exception {
         RequestAuthenticator authenticator =
                 request -> AuthenticationResult.authenticated("chatgpt");

@@ -83,6 +83,9 @@ export function Toolbar(props: ToolbarProps) {
       </button>
 
       <Group vertical={vertical}>
+        {/* Ganz vorn, weil ChatGPT die Leiste in der eingebetteten Ansicht auf dem Handy unten abschneidet. */}
+        <ToolButton icon="fullscreen" active={props.fullscreen} onClick={props.onFullscreen}
+          title={props.fullscreen ? "Vollbild verlassen" : "Vollbild: das Buch füllt das ganze Fenster"} />
         <ToolButton icon="sidebar" active={props.panelOpen} onClick={props.onTogglePanel}
           title="Seitenleiste: Aufgaben, Inhalt, Lesezeichen, Vokabeln, Fortschritt" />
         {vertical ? (
@@ -161,8 +164,6 @@ export function Toolbar(props: ToolbarProps) {
             {props.zooms.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
           </select>
         )}
-        <ToolButton icon="fullscreen" active={props.fullscreen} onClick={props.onFullscreen}
-          title={props.fullscreen ? "Vollbild verlassen" : "Vollbild: das Buch füllt das ganze Fenster"} />
       </Group>
 
       <span className="mx-toolbar-spacer" />
