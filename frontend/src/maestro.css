@@ -833,12 +833,21 @@ button:disabled {
   cursor: pointer;
 }
 
+/* Eine schmale Kopfzeile: worum es geht und ein Menü mit allen Aktionen; der Rest gehört der Antwort. */
 .mx-teacher-head {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   border-bottom: 1px solid var(--mx-border);
-  padding: 10px 12px;
+  padding: 6px 10px;
+}
+
+.mx-teacher-head .mx-teacher-label {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mx-teacher-label {
@@ -849,16 +858,7 @@ button:disabled {
   text-transform: uppercase;
 }
 
-.mx-teacher-title {
-  font-size: 14px;
-  font-weight: 600;
-}
 
-.mx-teacher-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
 
 .mx-chip-button {
   display: inline-flex;
@@ -877,11 +877,6 @@ button:disabled {
   color: #2a1d05;
 }
 
-.mx-chip-button--quiet {
-  border-color: var(--mx-border);
-  background: transparent;
-  font-weight: 500;
-}
 
 .mx-conversation {
   display: flex;
@@ -964,23 +959,7 @@ button:disabled {
   40% { opacity: 1; transform: scale(1); }
 }
 
-.mx-ask {
-  display: flex;
-  align-items: flex-end;
-  gap: 6px;
-  border-top: 1px solid var(--mx-border);
-  padding: 8px 10px;
-}
 
-.mx-ask textarea {
-  min-height: 38px;
-  flex: 1 1 auto;
-  border: 1px solid var(--mx-border);
-  border-radius: 10px;
-  background: var(--mx-bg);
-  padding: 7px 10px;
-  resize: none;
-}
 
 .mx-status--panel {
   margin: 0;
@@ -1023,21 +1002,41 @@ button:disabled {
   text-align: center;
 }
 
-/* Schmale Darstellung: Die Seitenleiste legt sich über das Buch und lässt sich wieder schließen. */
-@media (max-width: 860px) {
-  .mx-panel-frame {
-    position: absolute;
-    z-index: 10;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    max-width: 92%;
-    box-shadow: 0 0 18px rgba(0, 0, 0, 0.18);
-  }
+/* Schmale Darstellung (Handy, Tablet hochkant): Die Seitenleiste nimmt den ganzen Platz ein; „Buch“ schließt sie. */
+.mx-panel-frame--full {
+  position: absolute;
+  z-index: 10;
+  inset: 0;
+  width: 100%;
+}
 
-  .mx-splitter {
-    display: none;
-  }
+.mx-panel-frame--full + .mx-splitter {
+  display: none;
+}
+
+.mx-panel-close {
+  margin-left: auto;
+}
+
+.mx-teacher-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  right: 0;
+  display: flex;
+  min-width: 220px;
+  flex-direction: column;
+  border: 1px solid var(--mx-border);
+  border-radius: 10px;
+  background: var(--mx-surface);
+  padding: 4px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+
+.mx-menu-separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--mx-border);
 }
 
 @media (prefers-color-scheme: dark) {

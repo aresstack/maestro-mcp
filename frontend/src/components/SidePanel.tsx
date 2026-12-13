@@ -45,6 +45,8 @@ interface SidePanelProps {
   onPractiseVocabulary: () => void;
   /** Der Lehrer-Chat; er füllt den Tab „Lehrer“ ganz aus. */
   teacher: ReactNode;
+  /** Nur gesetzt, wenn die Seitenleiste den ganzen Bildschirm einnimmt: zurück zum Buch. */
+  onClose?: () => void;
 }
 
 /**
@@ -69,6 +71,12 @@ export function SidePanel(props: SidePanelProps) {
             <span>{tab.label}</span>
           </button>
         ))}
+        {props.onClose && (
+          <button type="button" className="mx-panel-tab mx-panel-close" title="Zurück zum Buch" onClick={props.onClose}>
+            <Icon name="close" size={18} />
+            <span>Buch</span>
+          </button>
+        )}
       </div>
       {props.tab === "teacher" && props.teacher}
       <div className="mx-panel-body" hidden={props.tab === "teacher"}>

@@ -20,58 +20,71 @@ interface TeacherPanelProps {
   waiting: boolean;
   status: string;
   onAction: (action: TeachingAction, withExercise: boolean) => void;
-  onQuestion: (question: string) => void;
 }
 
 /**
- * Der Lehrer in Maestro: Unterrichtswünsche, Verlauf und eigene Fragen. ChatGPT arbeitet im Hintergrund und
- * schreibt seine Antworten hierher.
+ * Der Lehrer in Maestro: Unterrichtswünsche und Verlauf. Fragen stellt der Lernende über das Eingabefeld von
+ * ChatGPT; ChatGPT arbeitet im Hintergrund und schreibt seine Antworten hierher.
  */
 export function TeacherPanel(props: TeacherPanelProps) {
-  const [question, setQuestion] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menu = useRef<HTMLDivElement | null>(null);
+
+  // Ein Tipp neben das Aktionsmenü schließt es.
+  useEffect(() => {
+    if (!menuOpen) {
+      return;
+    }
+    const close = (event: PointerEvent) => {
+      if (menu.current && !menu.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", close);
+    return () => window.removeEventListener("pointerdown", close);
+  }, [menuOpen]);
   const end = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
   }, [props.messages.length, props.waiting]);
 
-  const send = () => {
-    if (question.trim()) {
-      props.onQuestion(question.trim());
-      setQuestion("");
-    }
-  };
-
   return (
     <aside className="mx-teacher-panel" aria-label="Lehrer">
       <div className="mx-teacher-head">
         <span className="mx-teacher-label">
-          {props.exercise ? "Aufgabe " + props.exercise.number + " · Buchseite " + props.pageLabel : "Buchseite " + props.pageLabel}
-        </span>
-        {props.exercise && <span className="mx-teacher-title">{props.exercise.heading}</span>}
-        <div className="mx-teacher-actions">
           {props.exercise
-            ? props.exerciseActions.map(item => (
-                <button key={item.action} type="button" className="mx-chip-button" title={item.description}
-                  disabled={props.waiting} onClick={() => props.onAction(item.action, true)}>
+            ? "Aufgabe " + props.exercise.number + " · " + props.exercise.heading
+            : "Buchseite " + props.pageLabel}
+        </span>
+        <div className="mx-menu-anchor" ref={menu}>
+          <button type="button" className="mx-chip-button" aria-expanded={menuOpen} disabled={props.waiting}
+            onClick={() => setMenuOpen(!menuOpen)}>
+            Aktionen ▾
+          </button>
+          {menuOpen && (
+            <div className="mx-teacher-menu" role="menu">
+              {props.exercise && props.exerciseActions.map(item => (
+                <button key={item.action} type="button" className="mx-menu-item" title={item.description}
+                  onClick={() => { setMenuOpen(false); props.onAction(item.action, true); }}>
                   <Icon name={item.icon} size={15} /> {item.label}
                 </button>
-              ))
-            : <span className="mx-muted">Klick in eine Lücke oder wähle eine Aufgabe, dann hilft dir der Lehrer dabei.</span>}
-        </div>
-        <div className="mx-teacher-actions">
-          {props.pageActions.map(item => (
-            <button key={item.action} type="button" className="mx-chip-button mx-chip-button--quiet"
-              title={item.description} disabled={props.waiting} onClick={() => props.onAction(item.action, false)}>
-              <Icon name={item.icon} size={15} /> {item.label}
-            </button>
-          ))}
+              ))}
+              {props.exercise && <div className="mx-menu-separator" />}
+              {props.pageActions.map(item => (
+                <button key={item.action} type="button" className="mx-menu-item" title={item.description}
+                  onClick={() => { setMenuOpen(false); props.onAction(item.action, false); }}>
+                  <Icon name={item.icon} size={15} /> {item.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
       <div className="mx-conversation" aria-live="polite">
         {props.messages.length === 0 && !props.waiting && (
-          <p className="mx-muted">Hier erscheinen die Erklärungen, Hinweise und Prüfungen deines Lehrers.</p>
+          <p className="mx-muted">Frag im Chat oder wähle eine Aktion; die Antworten deines Lehrers erscheinen hier.</p>
         )}
         {props.messages.map((message, index) => (
           <div key={index} className={"mx-message-bubble mx-message-bubble--" + message.role.toLowerCase()}>
@@ -86,23 +99,6 @@ export function TeacherPanel(props: TeacherPanelProps) {
         <div ref={end} />
       </div>
 
-      <div className="mx-ask">
-        <textarea
-          rows={2}
-          value={question}
-          placeholder={"Frag deinen Lehrer … (Enter sendet)"}
-          onChange={event => setQuestion(event.target.value)}
-          onKeyDown={event => {
-            if (event.key === "Enter" && !event.shiftKey) {
-              event.preventDefault();
-              send();
-            }
-          }}
-        />
-        <button type="button" className="mx-tool" title="Frage senden" disabled={!question.trim()} onClick={send}>
-          <Icon name="send" />
-        </button>
-      </div>
       {props.status && <p className="mx-status mx-status--panel" role="status">{props.status}</p>}
     </aside>
   );

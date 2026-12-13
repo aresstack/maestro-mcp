@@ -554,6 +554,12 @@ function MaestroApp() {
     }
   }, [pageHeight, row, rowOf]);
 
+  /** Eine neue Antwort des Lehrers sofort zeigen: Seitenleiste auf, Tab „Lehrer“. */
+  const showTeacher = useCallback(() => {
+    setPanelOpen(true);
+    setPanelTab("teacher");
+  }, []);
+
   /** Zeitpunkt der neuesten Lehrerantwort laut Server; danach eintreffende Antworten sind neu. */
   const latestTeacherReply = (history: TeacherMessage[]) => history
     .filter(message => message.role === "TEACHER")
@@ -576,6 +582,7 @@ function MaestroApp() {
         const history = await service.conversation(courseId);
         if (latestTeacherReply(history) > repliedBefore) {
           setMessages(history);
+          showTeacher();
           setStatus("");
           return;
         }
@@ -586,7 +593,7 @@ function MaestroApp() {
     } finally {
       setWaiting(false);
     }
-  }, [service, courseId]);
+  }, [service, courseId, showTeacher]);
 
   /** Den aktuellen Stand des Verlaufs vom Server holen, bevor ChatGPT gefragt wird. */
   const replyBaseline = useCallback(async () => {
@@ -661,6 +668,7 @@ function MaestroApp() {
           const history = await service.conversation(courseId);
           if (latestTeacherReply(history) > repliedAt) {
             setMessages(history);
+            showTeacher();
           }
         }
       } catch (error: unknown) {
@@ -671,7 +679,7 @@ function MaestroApp() {
     };
     const timer = window.setInterval(() => { void sync(); }, SYNC_INTERVAL);
     return () => window.clearInterval(timer);
-  }, [service, courseId, storePage]);
+  }, [service, courseId, storePage, showTeacher]);
 
   const askTeacher = useCallback(async (action: TeachingAction, withExercise: boolean) => {
     if (!teacher || !contextPage) {
@@ -688,24 +696,6 @@ function MaestroApp() {
       setStatus("ChatGPT konnte nicht gefragt werden: " + errorText(error));
     }
   }, [teacher, contextPage, selectedExercise, flushSaves, labelOf, awaitReply, replyBaseline]);
-
-  const askQuestion = useCallback(async (question: string) => {
-    if (!teacher || !contextPage) {
-      return;
-    }
-    try {
-      await flushSaves();
-      const baseline = await replyBaseline();
-      setMessages(current => [...current, {
-        role: "LEARNER", text: question, action: "QUESTION", pdfPageNumber: contextPage.pdfPageNumber,
-        exerciseId: selectedExercise?.id ?? null, createdAtEpochMillis: Date.now()
-      }]);
-      await teacher.askQuestion(question, contextPage, selectedExercise);
-      void awaitReply(baseline);
-    } catch (error: unknown) {
-      setStatus("ChatGPT konnte nicht gefragt werden: " + errorText(error));
-    }
-  }, [teacher, contextPage, selectedExercise, flushSaves, awaitReply, replyBaseline]);
 
   const toggleBookmark = useCallback(async () => {
     const page = pagesRef.current[currentPage];
@@ -936,7 +926,8 @@ function MaestroApp() {
       <div className="mx-body">
         {panelOpen && service && (
           <>
-            <div className="mx-panel-frame" ref={panelRef} style={{ width: panelWidth, flexBasis: panelWidth }}>
+            <div className={"mx-panel-frame" + (compact ? " mx-panel-frame--full" : "")} ref={panelRef}
+              style={compact ? undefined : { width: panelWidth, flexBasis: panelWidth }}>
               <SidePanel
                 tab={panelTab}
                 onTabChange={setPanelTab}
@@ -948,6 +939,7 @@ function MaestroApp() {
                 onOpenPage={number => { scrollToPage(number); if (viewer.width < 600) { setPanelOpen(false); } }}
                 bookmarks={bookmarks}
                 service={service}
+                onClose={compact ? () => setPanelOpen(false) : undefined}
                 onPractiseVocabulary={() => teacher?.say(
                   "Frag mich bitte Vokabeln" + (lesson ? " aus Lektion " + lesson.number : "") + " ab. "
                   + "[Maestro: maestro_vocabulary_due mit courseId=" + courseId
@@ -964,7 +956,6 @@ function MaestroApp() {
                     waiting={waiting}
                     status={status}
                     onAction={(action, withExercise) => void askTeacher(action, withExercise)}
-                    onQuestion={question => void askQuestion(question)}
                   />
                 }
               />
