@@ -224,6 +224,30 @@ function MaestroApp() {
     app.onhostcontextchanged = apply;
   }, [app]);
 
+  // Fehlersuche Vollbild: einmal festhalten, welchen Anzeigemodus und welche Maße ChatGPT der App meldet.
+  useEffect(() => {
+    if (!app || !isConnected) {
+      return;
+    }
+    const context = app.getHostContext();
+    const openai = (window as unknown as { openai?: Record<string, unknown> }).openai;
+    void app.callServerTool({ name: "maestro_diagnose_report", arguments: { report: {
+      source: "Maestro-App beim Start",
+      device: navigator.userAgent,
+      window: window.innerWidth + " × " + window.innerHeight + " px, Pixeldichte " + (window.devicePixelRatio || 1),
+      hostInfo: JSON.stringify(app.getHostVersion() ?? null),
+      hostContext: JSON.stringify({
+        displayMode: context?.displayMode, availableDisplayModes: context?.availableDisplayModes,
+        platform: context?.platform, containerDimensions: context?.containerDimensions,
+        safeAreaInsets: context?.safeAreaInsets, deviceCapabilities: context?.deviceCapabilities
+      }),
+      windowOpenai: JSON.stringify(openai ? {
+        displayMode: openai.displayMode, maxHeight: openai.maxHeight, safeArea: openai.safeArea,
+        requestDisplayMode: typeof openai.requestDisplayMode
+      } : null)
+    } } }).catch(() => undefined);
+  }, [app, isConnected]);
+
   useEffect(() => { remember(ZOOM_KEY, String(zoom)); }, [zoom]);
   useEffect(() => { remember(PANEL_KEY, panelOpen ? "open" : "closed"); }, [panelOpen]);
   useEffect(() => { remember(PANEL_WIDTH_KEY, String(panelWidth)); }, [panelWidth]);
