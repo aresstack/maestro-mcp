@@ -1319,3 +1319,33 @@ button:disabled {
   top: 12px;
   bottom: auto;
 }
+
+/* Lektionen in der Fortschrittsübersicht öffnen die Lektion im Buch. */
+button.mx-progress-row {
+  display: block;
+  width: 100%;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.mx-progress-row:hover {
+  background: rgba(26, 60, 140, 0.06);
+}
+
+.mx-progress-row--current {
+  background: rgba(26, 60, 140, 0.1) !important;
+}
+
+.mx-card-state {
+  margin-bottom: 4px;
+  color: #5f6b7a;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}

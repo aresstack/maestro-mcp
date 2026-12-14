@@ -10,7 +10,8 @@ import type {
   SyncResolution,
   SyncResult,
   TeacherMessage,
-  VocabularyCard
+  VocabularyCard,
+  VocabularyStatistics
 } from "../domain/book";
 import type { McpHostGateway } from "./McpHostGateway";
 
@@ -115,6 +116,11 @@ export class MaestroBookService {
 
   public progress(courseId: string): Promise<ProgressReport> {
     return this.gateway.callServerTool<ProgressReport>("maestro_progress", { courseId });
+  }
+
+  /** Neue, fällige und gelernte Karten einer Lektion; 0 für alle Lektionen. */
+  public vocabularyStatistics(courseId: string, lessonNumber: number): Promise<VocabularyStatistics> {
+    return this.gateway.callServerTool("maestro_app_vocabulary_statistics", { courseId, lessonNumber });
   }
 
   public dueCards(courseId: string, lessonNumber: number, limit: number): Promise<VocabularyCard[]> {

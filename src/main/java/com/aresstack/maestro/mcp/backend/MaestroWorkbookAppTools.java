@@ -104,9 +104,20 @@ public class MaestroWorkbookAppTools {
             item.put("coursebookLastPage", lesson.coursebookPages().lastPage());
             item.put("workbookFirstPage", lesson.workbookPages().firstPage());
             item.put("workbookLastPage", lesson.workbookPages().lastPage());
+            if (lesson.vocabularyPages().isPresent()) {
+                item.put("vocabularyFirstPage", lesson.vocabularyPages().get().firstPage());
+                item.put("vocabularyLastPage", lesson.vocabularyPages().get().lastPage());
+            }
             lessons.add(item);
         }
         result.put("lessons", lessons);
+        // Die Lektion jeder PDF-Seite (0 = keine), wie Maestro sie überall zuordnet: Kursbuch, Arbeitsbuch, Lösungen
+        // und Lektionswortschatz; teilen sich zwei Lektionen eine Seite, gilt die mit dem größeren Anteil.
+        List<Integer> pageLessons = new ArrayList<Integer>();
+        for (int page = 1; page <= pageCount; page++) {
+            pageLessons.add(course.lessonOfPage(page).map(LessonDefinition::number).orElse(0));
+        }
+        result.put("pageLessons", pageLessons);
         result.put("bookmarks", bookmarks(identity(), courseId));
         return toJson(result);
     }

@@ -8,6 +8,7 @@ import com.aresstack.maestro.application.tutor.TutorAction;
 import com.aresstack.maestro.application.tutor.TutorPrompt;
 import com.aresstack.maestro.application.tutor.TutorRequest;
 import com.aresstack.maestro.application.vocabulary.MaestroVocabularyFacade;
+import com.aresstack.maestro.application.vocabulary.VocabularyStatistics;
 import com.aresstack.maestro.application.workbook.MaestroWorkbookFacade;
 import com.aresstack.maestro.application.workbook.WorkbookPage;
 import com.aresstack.maestro.domain.exercise.AnswerFieldEvaluation;
@@ -276,6 +277,32 @@ public class MaestroTeacherTools {
         }
         int count = limit == null ? 10 : Math.max(1, Math.min(50, limit));
         return toJson(entries(vocabulary.nextCards(identity, courseId, lesson, count)));
+    }
+
+    @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
+            name = "maestro_app_vocabulary_statistics",
+            title = "Vokabelstand einer Lektion",
+            description = "Nur für die Maestro-App: neue, fällige, gelernte und schwierige Karten einer Lektion.",
+            metaProvider = MaestroAppOnlyToolMetaProvider.class
+    )
+    public String vocabularyStatistics(
+            @McpToolParam(description = "Kurs-ID.") String courseId,
+            @McpToolParam(required = false, description = "Lektion; 0 oder leer für alle.") Integer lessonNumber) {
+
+        LearningIdentity identity = identity();
+        if (vocabulary.deck(identity, courseId, 0).isEmpty()) {
+            vocabulary.importFromBook(identity, courseId);
+        }
+        VocabularyStatistics statistics =
+                vocabulary.statistics(identity, courseId, lessonNumber == null ? 0 : lessonNumber);
+        Map<String, Object> result = new LinkedHashMap<String, Object>();
+        result.put("total", statistics.total());
+        result.put("fresh", statistics.fresh());
+        result.put("due", statistics.due());
+        result.put("learned", statistics.learned());
+        result.put("difficult", statistics.difficult());
+        return toJson(result);
     }
 
     @McpTool(

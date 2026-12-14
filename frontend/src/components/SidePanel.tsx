@@ -6,7 +6,8 @@ import type {
   BookPage,
   Chapter,
   ProgressReport,
-  VocabularyCard
+  VocabularyCard,
+  VocabularyStatistics
 } from "../domain/book";
 import { MISTAKE_LABELS } from "../domain/book";
 import type { MaestroBookService } from "../infrastructure/MaestroBookService";
@@ -195,6 +196,7 @@ function BookmarksPanel({ bookmarks, outline, onOpenPage }: SidePanelProps) {
 
 function VocabularyPanel({ service, outline, lessonNumber, onPractiseVocabulary }: SidePanelProps) {
   const [cards, setCards] = useState<VocabularyCard[] | null>(null);
+  const [statistics, setStatistics] = useState<VocabularyStatistics | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -203,6 +205,10 @@ function VocabularyPanel({ service, outline, lessonNumber, onPractiseVocabulary 
     let cancelled = false;
     setCards(null);
     setError("");
+    setStatistics(null);
+    service.vocabularyStatistics(outline.courseId, lessonNumber)
+      .then(loaded => { if (!cancelled) { setStatistics(loaded); } })
+      .catch(() => undefined);
     service.dueCards(outline.courseId, lessonNumber, 20)
       .then(loaded => { if (!cancelled) { setCards(loaded); setRevealed(false); } })
       .catch((loadError: unknown) => {
@@ -221,6 +227,7 @@ function VocabularyPanel({ service, outline, lessonNumber, onPractiseVocabulary 
     try {
       await service.review(outline.courseId, cards[0].id, value);
       setCards(cards.slice(1));
+      service.vocabularyStatistics(outline.courseId, lessonNumber).then(setStatistics).catch(() => undefined);
       setRevealed(false);
     } catch (reviewError: unknown) {
       setError(reviewError instanceof Error ? reviewError.message : String(reviewError));
@@ -230,6 +237,8 @@ function VocabularyPanel({ service, outline, lessonNumber, onPractiseVocabulary 
   };
 
   const scope = lessonNumber > 0 ? "Lektion " + lessonNumber : "alle Lektionen";
+  const counts = statistics ? statistics.due + " fällig · " + statistics.fresh + " neu · " + statistics.learned
+    + " gelernt · " + statistics.total + " Karten" : cards ? cards.length + " Karten zum Üben" : "";
   if (error) {
     return <p className="mx-error">{error}</p>;
   }
@@ -239,9 +248,10 @@ function VocabularyPanel({ service, outline, lessonNumber, onPractiseVocabulary 
   const card = cards[0];
   return (
     <div className="mx-vocab">
-      <p className="mx-muted">{cards.length} fällige Karten · {scope}</p>
+      <p className="mx-muted">{scope}: {counts}</p>
       {card ? (
         <div className="mx-card">
+          <div className="mx-card-state">{card.isNew ? "neu" : "fällig"}{card.difficult ? " · schwierig" : ""}</div>
           <div className="mx-card-term">{withArticle(card)}</div>
           {revealed ? (
             <>
@@ -279,7 +289,7 @@ function withArticle(card: VocabularyCard): string {
   return article + " " + card.term;
 }
 
-function ProgressPanel({ service, outline, onOpenPage }: SidePanelProps) {
+function ProgressPanel({ service, outline, onOpenPage, lessonNumber }: SidePanelProps) {
   const [report, setReport] = useState<ProgressReport | null>(null);
   const [error, setError] = useState("");
 
@@ -328,17 +338,25 @@ function ProgressPanel({ service, outline, onOpenPage }: SidePanelProps) {
         <h4>Lektionen</h4>
         {report.lessons.map(lesson => {
           const share = lesson.exercises > 0 ? lesson.answered / lesson.exercises : 0;
+          // Ohne Import gibt es keine Aufgabendaten – das ist etwas anderes als „noch nichts bearbeitet“.
+          const state = !lesson.imported ? "noch nicht eingelesen"
+            : lesson.answered + "/" + lesson.exercises
+                + (lesson.averageScore >= 0 ? " · " + Math.round(lesson.averageScore * 100) + " %" : "");
           return (
-            <div key={lesson.lessonNumber} className="mx-progress-row">
+            <button
+              type="button"
+              key={lesson.lessonNumber}
+              className={"mx-progress-row" + (lesson.lessonNumber === lessonNumber ? " mx-progress-row--current" : "")}
+              disabled={lesson.firstPdfPageNumber <= 0}
+              title={"Lektion " + lesson.lessonNumber + " öffnen"}
+              onClick={() => onOpenPage(lesson.firstPdfPageNumber)}
+            >
               <div className="mx-progress-label">
                 <span>{lesson.lessonNumber}. {lesson.title}</span>
-                <span className="mx-list-meta">
-                  {lesson.answered}/{lesson.exercises}
-                  {lesson.averageScore >= 0 ? " · " + Math.round(lesson.averageScore * 100) + " %" : ""}
-                </span>
+                <span className="mx-list-meta">{state}</span>
               </div>
               <div className="mx-bar"><div className="mx-bar-fill" style={{ width: Math.round(share * 100) + "%" }} /></div>
-            </div>
+            </button>
           );
         })}
       </section>

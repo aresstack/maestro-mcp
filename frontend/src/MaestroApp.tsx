@@ -23,6 +23,7 @@ import type {
   BookOutline,
   BookPage,
   Bounds,
+  Lesson,
   Chapter,
   OverwriteRequest,
   PageExercise,
@@ -468,7 +469,16 @@ function MaestroApp() {
     });
   }, [service, courseId, outline, renderFirst, renderLast, requestWidth, currentPage, storePage]);
 
-  const lesson = outline && currentPage > 0 ? lessonOfPage(outline.lessons, currentPage) : null;
+  // Auf Seiten ohne Lektion (Vorspann, Panorama, Grammatik) bleibt die zuletzt gelesene Lektion gewählt, statt auf
+  // „alle Lektionen“ zurückzufallen; Buch, Vokabeln, Lehrer und Fortschritt nutzen dieselbe Lektion.
+  const pageLesson = outline && currentPage > 0 ? lessonOfPage(outline, currentPage) : null;
+  const [knownLesson, setKnownLesson] = useState<Lesson | null>(null);
+  useEffect(() => {
+    if (pageLesson && pageLesson.number !== knownLesson?.number) {
+      setKnownLesson(pageLesson);
+    }
+  }, [pageLesson, knownLesson]);
+  const lesson = pageLesson ?? knownLesson;
   const contextPageNumber = selection?.page ?? currentPage;
   const contextPage = pages[contextPageNumber] ?? null;
   const selectedExercise: PageExercise | null = selection
@@ -482,13 +492,13 @@ function MaestroApp() {
       return;
     }
     const timer = window.setTimeout(() => {
-      const lessonOfContext = outline ? lessonOfPage(outline.lessons, contextPage.pdfPageNumber) : null;
+      const lessonOfContext = (outline ? lessonOfPage(outline, contextPage.pdfPageNumber) : null) ?? lesson;
       teacher.updateContext(courseTitle, lessonOfContext ? lessonOfContext.number + ". " + lessonOfContext.title : "",
         contextPage, labelOf(contextPage.pdfPageNumber), selectedExercise)
         .catch(error => console.error("Lernstand nicht übertragen", error));
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [teacher, contextPage, selectedExercise, courseTitle, outline, labelOf]);
+  }, [teacher, contextPage, selectedExercise, courseTitle, outline, labelOf, lesson]);
 
   const flushSaves = useCallback(async () => {
     const pending = [...answerTimers.current.values(), ...annotationTimers.current.values()];

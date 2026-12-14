@@ -23,6 +23,9 @@ export interface Lesson {
   coursebookLastPage: number;
   workbookFirstPage: number;
   workbookLastPage: number;
+  /** Seiten des Lektionswortschatzes im Anhang, falls das Buch einen hat. */
+  vocabularyFirstPage?: number;
+  vocabularyLastPage?: number;
 }
 
 export interface BookmarkEntry {
@@ -38,6 +41,8 @@ export interface BookOutline {
   pageLabels: string[];
   chapters: Chapter[];
   lessons: Lesson[];
+  /** Lektion jeder PDF-Seite (Index = Seite − 1, 0 = keine), vom Server nach der Kursdefinition bestimmt. */
+  pageLessons?: number[];
   bookmarks: BookmarkEntry[];
 }
 
@@ -190,6 +195,8 @@ export interface VocabularyCard {
   article: string;
   example: string;
   repetitions: number;
+  /** Noch nie geübt; zählt nicht als fällig. */
+  isNew: boolean;
   learned: boolean;
   difficult: boolean;
 }
@@ -197,6 +204,10 @@ export interface VocabularyCard {
 export interface LessonProgress {
   lessonNumber: number;
   title: string;
+  /** Ob Maestro die Lektion schon eingelesen hat; sonst gibt es noch keine Aufgabendaten. */
+  imported: boolean;
+  /** Erste Kursbuchseite der Lektion, um sie aus der Übersicht zu öffnen. */
+  firstPdfPageNumber: number;
   exercises: number;
   answered: number;
   evaluated: number;
@@ -257,9 +268,20 @@ export const MISTAKE_LABELS: Record<string, string> = {
   OTHER: "sonstiger Fehler"
 };
 
-export function lessonOfPage(lessons: Lesson[], pdfPageNumber: number): Lesson | null {
-  return lessons.find(lesson =>
-    (pdfPageNumber >= lesson.coursebookFirstPage && pdfPageNumber <= lesson.coursebookLastPage)
-    || (pdfPageNumber >= lesson.workbookFirstPage && pdfPageNumber <= lesson.workbookLastPage)
-  ) ?? null;
+/**
+ * Die Lektion einer PDF-Seite, wie der Server sie aus der Kursdefinition bestimmt (Kursbuch, Arbeitsbuch,
+ * Lösungen, Lektionswortschatz). Die App rechnet die Zuordnung nicht selbst nach.
+ */
+export function lessonOfPage(outline: BookOutline, pdfPageNumber: number): Lesson | null {
+  const number = outline.pageLessons?.[pdfPageNumber - 1] ?? 0;
+  return number > 0 ? outline.lessons.find(lesson => lesson.number === number) ?? null : null;
+}
+
+/** Neue, fällige und gelernte Karten einer Lektion. */
+export interface VocabularyStatistics {
+  total: number;
+  fresh: number;
+  due: number;
+  learned: number;
+  difficult: number;
 }
