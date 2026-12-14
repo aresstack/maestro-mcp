@@ -261,7 +261,7 @@ public class MaestroSyncTools {
             case DOWNLOAD:
                 return what + ": in Maestro übernehmen" + quoted(change.hueberText());
             case DELETE_REMOTE:
-                return what + ": bei Hueber löschen";
+                return what + ": bei Hueber löschen" + quoted(change.hueberText());
             case DELETE_LOCAL:
                 return what + ": in Maestro löschen";
             default:
