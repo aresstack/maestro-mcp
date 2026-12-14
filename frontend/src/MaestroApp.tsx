@@ -589,6 +589,9 @@ function MaestroApp() {
     void flushSaves();
     element.scrollTo({ top: rowOf(target) * row + offset });
   }, [outline, row, rowOf, flushSaves]);
+  // Für Blätterwünsche der KI aus der Abfrageschleife, die nicht bei jeder Größenänderung neu startet.
+  const scrollToPageRef = useRef(scrollToPage);
+  scrollToPageRef.current = scrollToPage;
 
   const openPageByLabel = (value: string) => {
     if (!outline) {
@@ -728,6 +731,11 @@ function MaestroApp() {
           } else if (pending.overwrite && !decidedSyncs.current.has(pending.overwrite.requestId)) {
             setOverwrite(pending.overwrite);
           }
+        }
+        // „Geh auf Seite 128“: die KI blättert das Buch um; die Seitenleiste bleibt, wie sie ist.
+        if (pending.navigate && !decidedSyncs.current.has(pending.navigate.requestId)) {
+          decidedSyncs.current.add(pending.navigate.requestId);
+          scrollToPageRef.current(pending.navigate.pdfPageNumber);
         }
         if (pending.vocabulary && !decidedSyncs.current.has(pending.vocabulary.requestId)) {
           decidedSyncs.current.add(pending.vocabulary.requestId);

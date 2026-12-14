@@ -57,7 +57,9 @@ export class MaestroTeacher {
     }
     lines.push(
       "Bei Fragen des Lernenden zu dieser Seite oder Aufgabe rufe maestro_teach mit Kurs-ID, PDF-Seite und "
-      + "Aufgaben-ID auf und folge den zurückgegebenen Anweisungen."
+      + "Aufgaben-ID auf und folge den zurückgegebenen Anweisungen.",
+      "Will der Lernende auf eine andere Seite („Geh auf Seite 128“), schlage sie mit maestro_show_page "
+      + "(printedPage = gedruckte Seitenzahl) in der App auf."
     );
     this.pageContext = lines;
     await this.sendContext();

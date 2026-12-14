@@ -96,6 +96,7 @@ export class MaestroBookService {
   /** Was die KI angestoßen hat und auf die Entscheidung des Lernenden wartet. */
   public pending(courseId: string): Promise<{
     sync: SyncPlan | null; overwrite: OverwriteRequest | null; vocabulary: VocabularyViewRequest | null;
+    navigate: { requestId: string; pdfPageNumber: number } | null;
   }> {
     return this.gateway.callServerTool("maestro_app_pending", { courseId });
   }

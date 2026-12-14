@@ -22,10 +22,12 @@ public class MaestroPendingTools {
     private final MaestroSyncTools sync;
     private final MaestroPageWorkTools pageWork;
     private final MaestroVocabularyTools vocabulary;
+    private final MaestroNavigationTools navigation;
     private final ObjectMapper objectMapper;
 
     public MaestroPendingTools(MaestroSyncTools sync, MaestroPageWorkTools pageWork, MaestroVocabularyTools vocabulary,
-                               ObjectMapper objectMapper) {
+                               MaestroNavigationTools navigation, ObjectMapper objectMapper) {
+        this.navigation = Objects.requireNonNull(navigation, "navigation");
         this.vocabulary = Objects.requireNonNull(vocabulary, "vocabulary");
         this.sync = Objects.requireNonNull(sync, "sync");
         this.pageWork = Objects.requireNonNull(pageWork, "pageWork");
@@ -44,6 +46,7 @@ public class MaestroPendingTools {
         result.put("sync", sync.pendingSync(courseId));
         result.put("overwrite", pageWork.pendingOverwrites(courseId));
         result.put("vocabulary", vocabulary.pendingView(courseId));
+        result.put("navigate", navigation.pendingNavigation(courseId));
         try {
             return objectMapper.writeValueAsString(result);
         } catch (JacksonException exception) {

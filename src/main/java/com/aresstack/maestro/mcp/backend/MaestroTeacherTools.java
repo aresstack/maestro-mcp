@@ -200,7 +200,8 @@ public class MaestroTeacherTools {
             title = "Buchseite öffnen",
             description = "Load one book page as the learner sees it in Maestro: its exercises with every answer "
                     + "blank (position in PDF points, origin bottom left), the learner's text in each blank, the "
-                    + "latest assessment per exercise, the learner's own notes on the page and the audio tracks.",
+                    + "latest assessment per exercise, the learner's own notes on the page and the audio tracks. "
+                    + "This only reads the page; to turn the app to a page use maestro_show_page.",
             metaProvider = MaestroAppToolMetaProvider.class
     )
     public String openPage(
