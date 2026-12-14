@@ -1131,3 +1131,191 @@ button:disabled {
   background: var(--mx-accent-dark, #9c4a1a);
   color: #ffffff;
 }
+
+/* Leiste des geladenen Hörtexts; die Abschrift darüber ist zunächst verborgen. */
+.mx-listen {
+  position: absolute;
+  z-index: 11;
+  left: 50%;
+  bottom: 10px;
+  width: min(560px, calc(100% - 20px));
+  transform: translateX(-50%);
+  border: 1px solid var(--mx-border);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+  font-size: 13px;
+}
+
+.mx-listen__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+}
+
+.mx-listen__bar button {
+  border: 1px solid var(--mx-border);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--mx-text);
+  font-size: 12px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+
+.mx-listen__bar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.mx-listen__toggle[aria-pressed="true"] {
+  border-color: #2e8b57;
+  color: #2e8b57;
+}
+
+.mx-listen__title {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mx-listen__time {
+  flex: 1;
+  color: #5f6b7a;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mx-listen__text {
+  max-height: 30vh;
+  overflow-y: auto;
+  padding: 6px 12px 10px;
+  border-top: 1px solid var(--mx-border);
+  line-height: 1.5;
+}
+
+.mx-listen__segment {
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.mx-listen__segment--active {
+  background: #fff1a8;
+}
+
+/* Bestätigung eines Abgleichs mit Hueber. */
+.mx-sync-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 32, 0.35);
+}
+
+.mx-sync {
+  width: min(520px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+  font-size: 14px;
+}
+
+.mx-sync__title {
+  margin: 0 0 6px;
+  font-size: 17px;
+}
+
+.mx-sync__intro {
+  margin: 0 0 8px;
+  color: #5f6b7a;
+}
+
+.mx-sync__summary {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+
+.mx-sync__warning {
+  margin: 0 0 8px;
+  color: #c0392b;
+  font-weight: 600;
+}
+
+.mx-sync__more {
+  border: none;
+  background: none;
+  padding: 0;
+  color: #1a3c8c;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.mx-sync__list {
+  margin: 6px 0 8px;
+  padding-left: 18px;
+  font-size: 13px;
+}
+
+.mx-sync__item--destructive {
+  color: #c0392b;
+}
+
+.mx-sync__where {
+  font-weight: 600;
+}
+
+.mx-sync__conflict {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border: 1px solid #e0b252;
+  border-radius: 8px;
+  background: #fffaf0;
+}
+
+.mx-sync__conflict legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.mx-sync__conflict label {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  padding: 3px 0;
+  cursor: pointer;
+}
+
+.mx-sync__buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.mx-sync__buttons button {
+  padding: 6px 14px;
+  border: 1px solid var(--mx-border);
+  border-radius: 8px;
+  background: #ffffff;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.mx-sync__confirm {
+  border-color: #1a3c8c !important;
+  background: #1a3c8c !important;
+  color: #ffffff;
+}
+
+/* Läuft ein Hörtext, steht die Leiste unten; Meldungen weichen nach oben aus. */
+:has(> .mx-listen) > .mx-toast {
+  top: 12px;
+  bottom: auto;
+}

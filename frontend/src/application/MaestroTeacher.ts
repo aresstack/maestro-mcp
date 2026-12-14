@@ -22,6 +22,8 @@ const ACTION_REQUESTS: Record<TeachingAction, string> = {
 export class MaestroTeacher {
 
   private readonly gateway: McpHostGateway;
+  private pageContext: string[] = [];
+  private audioContext: string[] | null = null;
 
   public constructor(gateway: McpHostGateway) {
     this.gateway = gateway;
@@ -57,7 +59,28 @@ export class MaestroTeacher {
       "Bei Fragen des Lernenden zu dieser Seite oder Aufgabe rufe maestro_teach mit Kurs-ID, PDF-Seite und "
       + "Aufgaben-ID auf und folge den zurückgegebenen Anweisungen."
     );
-    await this.gateway.updateModelContext(lines.join("\n"));
+    this.pageContext = lines;
+    await this.sendContext();
+  }
+
+  /**
+   * Teilt ChatGPT mit, welcher Hörtext gerade läuft, an welcher Stelle und was dort gesprochen wird;
+   * {@code null}, sobald kein Hörtext mehr geladen ist.
+   */
+  public async setAudioContext(lines: string[] | null): Promise<void> {
+    if (lines === null && this.audioContext === null) {
+      return;
+    }
+    this.audioContext = lines;
+    await this.sendContext();
+  }
+
+  /** Der Modellkontext wird als Ganzes ersetzt; deshalb immer Seite und Hörtext gemeinsam senden. */
+  private async sendContext(): Promise<void> {
+    const lines = this.audioContext === null ? this.pageContext : [...this.pageContext, ...this.audioContext];
+    if (lines.length > 0) {
+      await this.gateway.updateModelContext(lines.join("\n"));
+    }
   }
 
   /**

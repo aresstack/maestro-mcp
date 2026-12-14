@@ -3,8 +3,6 @@ package com.aresstack.maestro.mcp.backend;
 import com.aresstack.maestro.application.LearningIdentity;
 import com.aresstack.maestro.application.LearningIdentityProvider;
 import com.aresstack.maestro.application.MaestroLearningFacade;
-import com.aresstack.maestro.application.sync.MaestroSyncFacade;
-import com.aresstack.maestro.application.sync.SyncReport;
 import com.aresstack.maestro.application.workbook.Bookmark;
 import com.aresstack.maestro.application.workbook.CourseDocumentOutline;
 import com.aresstack.maestro.application.workbook.CourseOutlineEntry;
@@ -56,7 +54,6 @@ public class MaestroWorkbookAppTools {
     private final LearningApiMapper mapper;
     private final ObjectMapper objectMapper;
     private final MaestroAudioLinks audioLinks;
-    private final MaestroSyncFacade sync;
 
     public MaestroWorkbookAppTools(
             MaestroWorkbookFacade workbook,
@@ -64,8 +61,7 @@ public class MaestroWorkbookAppTools {
             LearningIdentityProvider identityProvider,
             LearningApiMapper mapper,
             ObjectMapper objectMapper,
-            MaestroAudioLinks audioLinks,
-            MaestroSyncFacade sync) {
+            MaestroAudioLinks audioLinks) {
 
         this.workbook = Objects.requireNonNull(workbook, "workbook");
         this.learning = Objects.requireNonNull(learning, "learning");
@@ -73,7 +69,6 @@ public class MaestroWorkbookAppTools {
         this.mapper = Objects.requireNonNull(mapper, "mapper");
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper");
         this.audioLinks = Objects.requireNonNull(audioLinks, "audioLinks");
-        this.sync = Objects.requireNonNull(sync, "sync");
     }
 
     @McpTool(
@@ -188,25 +183,6 @@ public class MaestroWorkbookAppTools {
                 .orElseThrow(() -> new IllegalArgumentException("Unbekannter Hörtext: " + audioTrackId));
         Map<String, Object> result = new LinkedHashMap<String, Object>();
         result.put("url", audioLinks.create(courseId, lessonNumber, audioTrackId));
-        return toJson(result);
-    }
-
-    @McpTool(
-            annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = false, idempotentHint = true, openWorldHint = true),
-            name = "maestro_app_sync",
-            title = "Mit Hueber abgleichen",
-            description = "Nur für die Maestro-App: Antworten und Markierungen mit dem Hueber-Reader abgleichen. Bei "
-                    + "Antworten gewinnt Maestro, bei widersprüchlichen Zeichnungen bleiben beide Fassungen erhalten.",
-            metaProvider = MaestroAppOnlyToolMetaProvider.class
-    )
-    public String synchronize(@McpToolParam(description = "Kurs-ID.") String courseId) {
-        SyncReport report = sync.synchronize(identity(), courseId);
-        Map<String, Object> result = new LinkedHashMap<String, Object>();
-        result.put("uploaded", report.uploaded());
-        result.put("downloaded", report.downloaded());
-        result.put("deletedRemotely", report.deletedRemotely());
-        result.put("deletedLocally", report.deletedLocally());
-        result.put("conflicts", report.conflicts());
         return toJson(result);
     }
 

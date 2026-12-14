@@ -6,17 +6,31 @@ interface AudioTracksProps {
   service: MaestroBookService;
   courseId: string;
   lessonNumber: number;
+  pdfPageNumber: number;
   tracks: AudioTrack[];
+}
+
+/** Der Hörtext, der gerade geladen ist (spielt oder angehalten). */
+export interface NowPlaying {
+  key: string;
+  courseId: string;
+  lessonNumber: number;
+  pdfPageNumber: number;
+  track: AudioTrack;
 }
 
 /** Signierte Adressen gelten einige Stunden; innerhalb der Sitzung startet erneutes Abspielen damit sofort. */
 const urls = new Map<string, string>();
 const player = new Audio();
 const listeners = new Set<() => void>();
+const timeListeners = new Set<() => void>();
 let playingKey = "";
+let nowPlaying: NowPlaying | null = null;
 
 player.preload = "auto";
 player.addEventListener("ended", () => { playingKey = ""; listeners.forEach(listener => listener()); });
+player.addEventListener("timeupdate", () => timeListeners.forEach(listener => listener()));
+player.addEventListener("seeked", () => timeListeners.forEach(listener => listener()));
 player.addEventListener("pause", () => listeners.forEach(listener => listener()));
 player.addEventListener("play", () => listeners.forEach(listener => listener()));
 player.addEventListener("waiting", () => listeners.forEach(listener => listener()));
@@ -27,7 +41,7 @@ player.addEventListener("playing", () => listeners.forEach(listener => listener(
  * einer signierten Adresse des Maestro-Servers ab, ein weiterer Klick hält ihn an. ChatGPT erlaubt Audio nur von
  * freigegebenen https-Adressen, nicht aus dem Speicher.
  */
-export function AudioTracks({ service, courseId, lessonNumber, tracks }: AudioTracksProps) {
+export function AudioTracks({ service, courseId, lessonNumber, pdfPageNumber, tracks }: AudioTracksProps) {
   const [, refresh] = useState(0);
   const [loading, setLoading] = useState("");
   const [failed, setFailed] = useState<Record<string, string>>({});
@@ -55,6 +69,7 @@ export function AudioTracks({ service, courseId, lessonNumber, tracks }: AudioTr
         }
         player.src = url;
         playingKey = key;
+        nowPlaying = { key, courseId, lessonNumber, pdfPageNumber, track };
       }
       await player.play();
     } catch (error: unknown) {
@@ -101,4 +116,53 @@ export function AudioTracks({ service, courseId, lessonNumber, tracks }: AudioTr
       {loose.length > 0 && <div className="mx-audio">{loose.map(track => button(track, false))}</div>}
     </>
   );
+}
+
+/** Zustand der Wiedergabe für Komponenten außerhalb der Seite; {@code withTime} aktualisiert auch beim Fortschritt. */
+export function useAudioPlayback(withTime: boolean): {
+  nowPlaying: NowPlaying | null; playing: boolean; currentMillis: number; durationMillis: number;
+} {
+  const [, refresh] = useState(0);
+  useEffect(() => {
+    const listener = () => refresh(value => value + 1);
+    listeners.add(listener);
+    if (withTime) {
+      timeListeners.add(listener);
+    }
+    return () => { listeners.delete(listener); timeListeners.delete(listener); };
+  }, [withTime]);
+  return {
+    nowPlaying,
+    playing: nowPlaying !== null && playingKey === nowPlaying.key && !player.paused,
+    currentMillis: player.currentTime * 1000,
+    durationMillis: Number.isFinite(player.duration) ? player.duration * 1000 : 0
+  };
+}
+
+export function toggleAudioPlayback(): void {
+  if (!nowPlaying) {
+    return;
+  }
+  if (player.paused) {
+    playingKey = nowPlaying.key;
+    void player.play().catch(error => console.error("Hörtext nicht abspielbar", error));
+  } else {
+    player.pause();
+  }
+}
+
+export function seekAudio(millis: number): void {
+  player.currentTime = millis / 1000;
+  if (player.paused && nowPlaying) {
+    playingKey = nowPlaying.key;
+    void player.play().catch(error => console.error("Hörtext nicht abspielbar", error));
+  }
+}
+
+/** Wiedergabe beenden und die Leiste schließen. */
+export function closeAudioPlayback(): void {
+  player.pause();
+  playingKey = "";
+  nowPlaying = null;
+  listeners.forEach(listener => listener());
 }

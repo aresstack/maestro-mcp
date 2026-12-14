@@ -3,6 +3,7 @@ package com.aresstack.maestro.mcp.backend;
 import com.aresstack.maestro.application.LearningIdentity;
 import com.aresstack.maestro.application.LearningIdentityProvider;
 import com.aresstack.maestro.application.tutor.MaestroTutorFacade;
+import com.aresstack.maestro.application.workbook.AnswerTransferService;
 import com.aresstack.maestro.application.workbook.CourseDocumentOutline;
 import com.aresstack.maestro.application.workbook.MaestroWorkbookFacade;
 import com.aresstack.maestro.application.workbook.WorkbookPage;
@@ -16,6 +17,7 @@ import com.aresstack.maestro.domain.exercise.AnswerVerdict;
 import com.aresstack.maestro.domain.exercise.Exercise;
 import com.aresstack.maestro.domain.exercise.ExerciseEvaluation;
 import com.aresstack.maestro.domain.exercise.MistakeCategory;
+import com.aresstack.maestro.mcp.app.MaestroAppOnlyToolMetaProvider;
 import com.aresstack.maestro.mcp.app.MaestroAppToolMetaProvider;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import org.springframework.ai.mcp.annotation.McpTool;
@@ -33,6 +35,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Ganze Buchseiten bearbeiten: Antworten von einer eingescannten Seite übertragen und ausgefüllte Antworten in Rot
@@ -48,11 +51,15 @@ public class MaestroPageWorkTools {
     /** Schriftgröße, mit der die App Text auf der Seite zeichnet, in PDF-Punkten. */
     private static final double TEXT_SIZE = 10;
     private static final String EVALUATOR = "chatgpt";
+    /** So lange wartet ein Ersetzungswunsch auf die Entscheidung des Lernenden. */
+    private static final long PENDING_LIFETIME_MILLIS = 60 * 60 * 1000L;
 
     private final MaestroWorkbookFacade workbook;
     private final MaestroTutorFacade tutor;
     private final LearningIdentityProvider identityProvider;
     private final ObjectMapper objectMapper;
+    private final AnswerTransferService transfer;
+    private final Map<String, OverwriteRequest> overwrites = new ConcurrentHashMap<String, OverwriteRequest>();
 
     public MaestroPageWorkTools(
             MaestroWorkbookFacade workbook,
@@ -64,86 +71,169 @@ public class MaestroPageWorkTools {
         this.tutor = Objects.requireNonNull(tutor, "tutor");
         this.identityProvider = Objects.requireNonNull(identityProvider, "identityProvider");
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper");
+        this.transfer = new AnswerTransferService(workbook);
     }
 
     @McpTool(
             annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = false, idempotentHint = true, openWorldHint = false),
             name = "maestro_transfer_answers",
-            title = "Antworten von einer Buchseite übertragen",
-            description = "Transfer the learner's own handwritten answers from a scanned or photographed book page into "
-                    + "Maestro, all answers of one page in one call. First call maestro_open_page for the page to get "
-                    + "every blank with its fieldId and context, then match the handwriting to the blanks. Copy exactly "
-                    + "what the learner wrote, including mistakes; never correct or complete it. Choice boxes the "
-                    + "learner ticked get the text \"x\". Text that belongs to no blank (free writing, notes) goes into "
-                    + "'notes' with its position in PDF points (origin bottom left). Leave out anything you cannot read "
-                    + "with confidence and tell the learner. Blanks the learner already filled in Maestro are kept "
-                    + "unless overwrite is true.",
+            title = "Antworten von Buchseiten übertragen",
+            description = "Transfer the learner's own handwritten answers from scanned or photographed book pages into "
+                    + "Maestro; several pages in one call. First call maestro_open_page for every page to get each "
+                    + "blank with its fieldId and context, then match the handwriting to the blanks. Copy exactly "
+                    + "what the learner wrote, including mistakes; never correct, complete or guess. Choice boxes "
+                    + "the learner ticked get the text \"x\". Text that belongs to no blank (free writing, notes) "
+                    + "goes into 'notes' with its position in PDF points (origin bottom left). Leave out anything "
+                    + "you cannot read with confidence and tell the learner. Only empty blanks are filled. A blank "
+                    + "that already holds a different text is never replaced by this tool: it is reported as a "
+                    + "conflict and the learner decides in the Maestro app whether to replace it. Report the result "
+                    + "to the learner: what was written, what was already there, the conflicts and unknown fields.",
             metaProvider = MaestroAppToolMetaProvider.class
     )
     public String transferAnswers(
             @McpToolParam(description = "Course identifier.") String courseId,
-            @McpToolParam(required = false, description = "Page number as printed on the book page, e.g. \"9\".")
-            String printedPage,
-            @McpToolParam(required = false, description = "PDF page number, if known instead of the printed one.")
-            Integer pdfPageNumber,
-            @McpToolParam(description = "The learner's answers: exerciseId, fieldId and the text exactly as written.")
-            List<TransferredAnswer> answers,
-            @McpToolParam(required = false, description = "Learner's text outside the blanks: text, x and y in PDF "
-                    + "points of the top left corner (origin bottom left of the page).") List<PageNote> notes,
-            @McpToolParam(required = false, description = "Replace answers already entered in Maestro.")
-            Boolean overwrite) {
+            @McpToolParam(description = "One entry per book page: printedPage (as printed, e.g. \"9\") or "
+                    + "pdfPageNumber, the answers (exerciseId, fieldId, text exactly as written) and optional notes "
+                    + "(text, x and y in PDF points of the top left corner).") List<PageAnswers> pages) {
 
         LearningIdentity identity = identity();
-        int pageNumber = resolvePage(courseId, printedPage, pdfPageNumber);
-        WorkbookPage page = workbook.openPage(identity, courseId, pageNumber);
-        boolean replace = Boolean.TRUE.equals(overwrite);
+        List<AnswerTransferService.PageTransfer> transfers = new ArrayList<AnswerTransferService.PageTransfer>();
+        for (PageAnswers page : pages == null ? new ArrayList<PageAnswers>() : pages) {
+            List<AnswerTransferService.Answer> answers = new ArrayList<AnswerTransferService.Answer>();
+            for (TransferredAnswer answer : page.answers() == null ? new ArrayList<TransferredAnswer>() : page.answers()) {
+                answers.add(new AnswerTransferService.Answer(answer.exerciseId(), answer.fieldId(), answer.text()));
+            }
+            List<AnswerTransferService.Note> notes = new ArrayList<AnswerTransferService.Note>();
+            for (PageNote note : page.notes() == null ? new ArrayList<PageNote>() : page.notes()) {
+                notes.add(new AnswerTransferService.Note(note.text(), note.x(), note.y()));
+            }
+            transfers.add(new AnswerTransferService.PageTransfer(
+                    resolvePage(courseId, page.printedPage(), page.pdfPageNumber()), answers, notes));
+        }
+        List<AnswerTransferService.PageResult> results = transfer.transfer(identity, courseId, transfers);
 
-        List<String> written = new ArrayList<String>();
-        List<String> kept = new ArrayList<String>();
-        List<String> unknown = new ArrayList<String>();
-        for (TransferredAnswer answer : answers == null ? new ArrayList<TransferredAnswer>() : answers) {
-            Optional<Exercise> exercise = exercise(page, answer.exerciseId());
-            if (!exercise.isPresent() || !field(exercise.get(), answer.fieldId()).isPresent()) {
-                unknown.add(answer.exerciseId() + "#" + answer.fieldId());
-                continue;
+        List<Map<String, Object>> pageResults = new ArrayList<Map<String, Object>>();
+        List<OverwriteItem> conflicts = new ArrayList<OverwriteItem>();
+        for (AnswerTransferService.PageResult result : results) {
+            Map<String, Object> page = new LinkedHashMap<String, Object>();
+            page.put("pdfPageNumber", result.pdfPageNumber());
+            page.put("printedPage", result.printedLabel());
+            List<String> written = new ArrayList<String>();
+            List<String> present = new ArrayList<String>();
+            List<String> empty = new ArrayList<String>();
+            List<String> unknown = new ArrayList<String>();
+            List<Map<String, Object>> conflicting = new ArrayList<Map<String, Object>>();
+            for (AnswerTransferService.FieldOutcome field : result.fields()) {
+                String id = field.exerciseId() + "#" + field.fieldId();
+                switch (field.status()) {
+                    case WRITTEN -> written.add(id);
+                    case ALREADY_PRESENT -> present.add(id);
+                    case EMPTY -> empty.add(id);
+                    case UNKNOWN_FIELD -> unknown.add(id);
+                    case CONFLICT -> {
+                        Map<String, Object> item = new LinkedHashMap<String, Object>();
+                        item.put("field", id);
+                        item.put("inMaestro", field.existing());
+                        item.put("onScan", field.text());
+                        conflicting.add(item);
+                        conflicts.add(new OverwriteItem(String.valueOf(conflicts.size()), result.pdfPageNumber(),
+                                result.printedLabel(), field.exerciseId(), field.exerciseNumber(), field.fieldId(),
+                                field.existing(), field.text()));
+                    }
+                    default -> {
+                    }
+                }
             }
-            String text = answer.text() == null ? "" : answer.text().trim();
-            String existing = page.response(answer.exerciseId(), answer.fieldId());
-            if (text.isEmpty()) {
-                continue;
-            }
-            if (existing != null && !existing.trim().isEmpty() && !replace) {
-                kept.add(answer.exerciseId() + "#" + answer.fieldId());
-                continue;
-            }
-            workbook.saveAnswer(identity, exercise.get(), answer.fieldId(), text);
-            written.add(answer.exerciseId() + "#" + answer.fieldId());
+            page.put("written", written);
+            page.put("alreadyPresent", present);
+            page.put("conflicts", conflicting);
+            page.put("unknownFields", unknown);
+            page.put("emptyTexts", empty);
+            page.put("notesAdded", result.notesAdded());
+            page.put("notesAlreadyPresent", result.notesAlreadyPresent());
+            pageResults.add(page);
         }
 
-        PageAnnotationLayer layer = page.annotations();
-        int noteCount = 0;
-        for (PageNote note : notes == null ? new ArrayList<PageNote>() : notes) {
-            if (note.text() == null || note.text().trim().isEmpty()) {
-                continue;
-            }
-            String text = note.text().trim();
-            // Gleiche Notiz an gleicher Stelle bekommt dieselbe Kennung: Wiederholen legt sie nicht doppelt an.
-            String id = "uebertrag-" + UUID.nameUUIDFromBytes((Math.round(note.x()) + "|" + Math.round(note.y())
-                    + "|" + text).getBytes(StandardCharsets.UTF_8));
-            layer = layer.with(text(id, BLUE, note.x(), note.y(), text), System.currentTimeMillis());
-            noteCount++;
+        Map<String, Object> response = new LinkedHashMap<String, Object>();
+        response.put("pages", pageResults);
+        if (conflicts.isEmpty()) {
+            response.put("overwriteConfirmation", "none");
+        } else {
+            overwrites.put(key(identity, courseId), new OverwriteRequest(UUID.randomUUID().toString(), conflicts));
+            response.put("overwriteConfirmation", "The conflicting blanks were NOT changed. The learner decides in "
+                    + "the Maestro app for each one whether the scanned text replaces the existing one.");
         }
-        if (noteCount > 0) {
-            workbook.saveAnnotations(identity, layer);
-        }
+        return toJson(response);
+    }
 
+    /** Ein Ersetzungswunsch, der auf die Entscheidung des Lernenden wartet; {@code null}, wenn keiner offen ist. */
+    Map<String, Object> pendingOverwrites(String courseId) {
+        OverwriteRequest request = overwrites.get(key(identity(), courseId));
+        if (request == null || System.currentTimeMillis() - request.createdAt() > PENDING_LIFETIME_MILLIS) {
+            return null;
+        }
         Map<String, Object> result = new LinkedHashMap<String, Object>();
-        result.put("pdfPageNumber", pageNumber);
-        result.put("printedPage", page.printedLabel());
-        result.put("written", written);
-        result.put("keptExisting", kept);
-        result.put("unknownFields", unknown);
-        result.put("notes", noteCount);
+        result.put("requestId", request.id());
+        List<Map<String, Object>> items = new ArrayList<Map<String, Object>>();
+        for (OverwriteItem item : request.items()) {
+            Map<String, Object> entry = new LinkedHashMap<String, Object>();
+            entry.put("id", item.id());
+            entry.put("pdfPageNumber", item.pdfPageNumber());
+            entry.put("printedPage", item.printedPage());
+            entry.put("exerciseId", item.exerciseId());
+            entry.put("exerciseNumber", item.exerciseNumber());
+            entry.put("fieldId", item.fieldId());
+            entry.put("existing", item.existing());
+            entry.put("text", item.text());
+            items.add(entry);
+        }
+        result.put("items", items);
+        return result;
+    }
+
+    @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = true, idempotentHint = false, openWorldHint = false),
+            name = "maestro_app_overwrite_answers",
+            title = "Antworten ersetzen",
+            description = "Nur für die Maestro-App, nach Entscheidung des Lernenden: ersetzt die gewählten Antworten "
+                    + "durch den Text vom Scan; die übrigen bleiben, wie sie sind.",
+            metaProvider = MaestroAppOnlyToolMetaProvider.class
+    )
+    public String overwriteAnswers(
+            @McpToolParam(description = "Kurs-ID.") String courseId,
+            @McpToolParam(description = "Kennung des Ersetzungswunsches.") String requestId,
+            @McpToolParam(description = "Kennungen der Einträge, die ersetzt werden sollen; leer = keine.")
+            List<String> replace) {
+
+        LearningIdentity identity = identity();
+        OverwriteRequest request = overwrites.get(key(identity, courseId));
+        if (request == null || !request.id().equals(requestId)) {
+            throw new IllegalArgumentException("Dieser Ersetzungswunsch ist nicht mehr offen.");
+        }
+        overwrites.remove(key(identity, courseId));
+        List<String> replaced = new ArrayList<String>();
+        List<String> changedSince = new ArrayList<String>();
+        List<Integer> pages = new ArrayList<Integer>();
+        for (OverwriteItem item : request.items()) {
+            if (replace == null || !replace.contains(item.id())) {
+                continue;
+            }
+            AnswerTransferService.Status status = transfer.overwrite(identity, courseId, item.pdfPageNumber(),
+                    item.exerciseId(), item.fieldId(), item.existing(), item.text());
+            String id = item.exerciseId() + "#" + item.fieldId();
+            if (status == AnswerTransferService.Status.OVERWRITTEN) {
+                replaced.add(id);
+                if (!pages.contains(item.pdfPageNumber())) {
+                    pages.add(item.pdfPageNumber());
+                }
+            } else {
+                changedSince.add(id);
+            }
+        }
+        Map<String, Object> result = new LinkedHashMap<String, Object>();
+        result.put("replaced", replaced);
+        result.put("changedSince", changedSince);
+        result.put("changedPages", pages);
         return toJson(result);
     }
 
@@ -253,15 +343,7 @@ public class MaestroPageWorkTools {
     }
 
     static PageAnnotation text(String id, int color, double left, double top, String text) {
-        String[] lines = text.split("\n");
-        int longest = 0;
-        for (String line : lines) {
-            longest = Math.max(longest, line.length());
-        }
-        PageBounds bounds = new PageBounds(left, top - lines.length * TEXT_SIZE * 1.3,
-                left + longest * TEXT_SIZE * 0.55, top);
-        return new PageAnnotation(id, AnnotationTool.TEXT, color, 0, new double[0], bounds, text,
-                System.currentTimeMillis());
+        return AnswerTransferService.textAnnotation(id, color, left, top, text);
     }
 
     /** Gedruckte Seitenzahl wie auf dem Scan in die PDF-Seite umrechnen. */
@@ -302,6 +384,10 @@ public class MaestroPageWorkTools {
         return Optional.empty();
     }
 
+    private static String key(LearningIdentity identity, String courseId) {
+        return identity.tenantId() + "/" + identity.userId() + "/" + courseId;
+    }
+
     private LearningIdentity identity() {
         return identityProvider.currentIdentity();
     }
@@ -315,6 +401,22 @@ public class MaestroPageWorkTools {
     }
 
     /** Eine vom Scan übertragene Antwort. */
+    public record PageAnswers(@JsonProperty(required = false) String printedPage,
+                              @JsonProperty(required = false) Integer pdfPageNumber,
+                              List<TransferredAnswer> answers,
+                              @JsonProperty(required = false) List<PageNote> notes) {
+    }
+
+    private record OverwriteItem(String id, int pdfPageNumber, String printedPage, String exerciseId,
+                                 Integer exerciseNumber, String fieldId, String existing, String text) {
+    }
+
+    private record OverwriteRequest(String id, List<OverwriteItem> items, long createdAt) {
+        OverwriteRequest(String id, List<OverwriteItem> items) {
+            this(id, items, System.currentTimeMillis());
+        }
+    }
+
     public record TransferredAnswer(String exerciseId, String fieldId, String text) {
     }
 

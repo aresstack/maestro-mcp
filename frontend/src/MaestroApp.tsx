@@ -4,9 +4,12 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { MaestroTeacher } from "./application/MaestroTeacher";
 import { AnswerEditor } from "./components/AnswerEditor";
 import { AudioTracks } from "./components/AudioTracks";
+import { AudioTranscriptBar } from "./components/AudioTranscriptBar";
 import { BookPageView } from "./components/BookPageView";
 import type { DrawingTool } from "./components/BookPageView";
 import { SidePanel } from "./components/SidePanel";
+import { OverwriteDialog } from "./components/OverwriteDialog";
+import { SyncDialog } from "./components/SyncDialog";
 import type { PanelTab } from "./components/SidePanel";
 import { TeacherPanel } from "./components/TeacherPanel";
 import type { TeachingButton } from "./components/TeacherPanel";
@@ -21,7 +24,10 @@ import type {
   BookPage,
   Bounds,
   Chapter,
+  OverwriteRequest,
   PageExercise,
+  SyncPlan,
+  SyncResolution,
   TeacherMessage,
   TeachingAction
 } from "./domain/book";
@@ -182,6 +188,14 @@ function MaestroApp() {
   const [messages, setMessages] = useState<TeacherMessage[]>([]);
   const [waiting, setWaiting] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [syncPlan, setSyncPlan] = useState<SyncPlan | null>(null);
+  /** Vorschauen, über die schon entschieden wurde; sie sollen nicht erneut aufgehen. */
+  const decidedSyncs = useRef(new Set<string>());
+  const syncPlanRef = useRef<SyncPlan | null>(null);
+  syncPlanRef.current = syncPlan;
+  const [overwrite, setOverwrite] = useState<OverwriteRequest | null>(null);
+  const overwriteRef = useRef<OverwriteRequest | null>(null);
+  overwriteRef.current = overwrite;
   const [fullscreen, setFullscreen] = useState(false);
   const [bottomInset, setBottomInset] = useState(0);
   const [viewer, setViewer] = useState({ width: 800, height: 700 });
@@ -693,6 +707,15 @@ function MaestroApp() {
             }
           });
         }
+        // Ein Abgleich, den die KI vorbereitet hat, wartet auf Bestätigung durch den Lernenden.
+        if (tick % 2 === 1 && !syncPlanRef.current && !overwriteRef.current) {
+          const pending = await service.pending(courseId);
+          if (pending.sync?.requestId && !decidedSyncs.current.has(pending.sync.requestId)) {
+            setSyncPlan(pending.sync);
+          } else if (pending.overwrite && !decidedSyncs.current.has(pending.overwrite.requestId)) {
+            setOverwrite(pending.overwrite);
+          }
+        }
         // Lehrerantworten, die im Chat ausgelöst wurden; während die App selbst wartet, fragt awaitReply ab.
         if (!awaiting && tick % 2 === 0) {
           const history = await service.conversation(courseId);
@@ -783,37 +806,102 @@ function MaestroApp() {
     }
   }, [service, currentPage, courseId, lesson, labelOf, storePage]);
 
-  /** Mit dem Hueber-Reader abgleichen und danach die geladenen Seiten neu holen. */
+  /** Seiten neu vom Server holen, z. B. nach einem Abgleich. */
+  const reloadPages = useCallback(async (numbers: number[]) => {
+    if (!service || !courseId) {
+      return;
+    }
+    const loaded = numbers.filter(number => pagesRef.current[number]);
+    for (let index = 0; index < loaded.length; index += 8) {
+      const state = await service.pageState(courseId, loaded.slice(index, index + 8));
+      state.pages.forEach(fresh => {
+        const local = pagesRef.current[fresh.pdfPageNumber];
+        if (local) {
+          storePage({ ...local, exercises: fresh.exercises, annotations: fresh.annotations });
+        }
+      });
+    }
+  }, [service, courseId, storePage]);
+
+  /** Prüfen, was ein Abgleich mit dem Hueber-Reader ändern würde; ausgeführt wird erst nach Bestätigung. */
   const syncWithHueber = useCallback(async () => {
     if (!service || !courseId || syncing) {
       return;
     }
     setSyncing(true);
-    setStatus("Abgleich mit Hueber läuft – das dauert etwa eine Minute …");
+    setStatus("Abgleich mit Hueber wird geprüft – das dauert etwa eine Minute …");
     try {
       await flushSaves();
-      const report = await service.syncWithHueber(courseId);
-      const numbers = Object.keys(pagesRef.current).map(Number);
-      for (let index = 0; index < numbers.length; index += 8) {
-        const state = await service.pageState(courseId, numbers.slice(index, index + 8));
-        state.pages.forEach(fresh => {
-          const local = pagesRef.current[fresh.pdfPageNumber];
-          if (local) {
-            storePage({ ...local, exercises: fresh.exercises, annotations: fresh.annotations });
-          }
-        });
+      const plan = await service.syncPreview(courseId);
+      if (!plan.changes || plan.changes.length === 0) {
+        setStatus("Abgleich mit Hueber: alles ist schon gleich.");
+      } else {
+        setStatus("");
+        setSyncPlan(plan);
       }
-      const changes = report.uploaded + report.downloaded + report.deletedRemotely + report.deletedLocally;
-      setStatus(changes === 0 ? "Abgleich mit Hueber: alles war schon gleich."
-        : "Abgleich mit Hueber: " + report.uploaded + " hochgeladen, " + report.downloaded + " übernommen, "
-          + (report.deletedRemotely + report.deletedLocally) + " gelöscht"
-          + (report.conflicts > 0 ? ", " + report.conflicts + " Konflikte (beide Fassungen behalten)" : "") + ".");
     } catch (error: unknown) {
       setStatus("Abgleich mit Hueber fehlgeschlagen: " + errorText(error));
     } finally {
       setSyncing(false);
     }
-  }, [service, courseId, syncing, flushSaves, storePage]);
+  }, [service, courseId, syncing, flushSaves]);
+
+  const confirmSync = useCallback(async (decisions: Record<string, SyncResolution>) => {
+    if (!service || !courseId || !syncPlan?.requestId) {
+      return;
+    }
+    const requestId = syncPlan.requestId;
+    decidedSyncs.current.add(requestId);
+    setSyncing(true);
+    setStatus("Abgleich mit Hueber läuft – das dauert etwa eine Minute …");
+    try {
+      await flushSaves();
+      const result = await service.syncApply(courseId, requestId, decisions);
+      setSyncPlan(null);
+      if (!result.applied) {
+        setStatus("Abgleich nicht ausgeführt: " + (result.message ?? "unbekannter Grund"));
+        return;
+      }
+      await reloadPages(Object.keys(pagesRef.current).map(Number));
+      setStatus("Abgleich mit Hueber: " + result.uploaded + " übertragen, " + result.downloaded + " übernommen, "
+        + ((result.deletedRemotely ?? 0) + (result.deletedLocally ?? 0)) + " gelöscht"
+        + (result.conflicts ? ", " + result.conflicts + " Konflikte wie gewählt gelöst" : "") + ".");
+    } catch (error: unknown) {
+      setSyncPlan(null);
+      setStatus("Abgleich mit Hueber fehlgeschlagen: " + errorText(error));
+    } finally {
+      setSyncing(false);
+    }
+  }, [service, courseId, syncPlan, flushSaves, reloadPages]);
+
+  /** Entscheidung über schon ausgefüllte Lücken: nur die gewählten werden durch den Scan ersetzt. */
+  const decideOverwrite = useCallback(async (replace: string[]) => {
+    if (!service || !courseId || !overwrite) {
+      return;
+    }
+    decidedSyncs.current.add(overwrite.requestId);
+    setOverwrite(null);
+    try {
+      const result = await service.overwriteAnswers(courseId, overwrite.requestId, replace);
+      await reloadPages(result.changedPages);
+      setStatus(result.replaced.length === 0 ? "Vorhandene Antworten behalten."
+        : result.replaced.length + " Antworten durch den Scan ersetzt"
+          + (result.changedSince.length > 0 ? ", " + result.changedSince.length
+            + " nicht, weil sie inzwischen geändert wurden" : "") + ".");
+    } catch (error: unknown) {
+      setStatus("Antworten nicht ersetzt: " + errorText(error));
+    }
+  }, [service, courseId, overwrite, reloadPages]);
+
+  const rejectSync = useCallback(() => {
+    const requestId = syncPlan?.requestId;
+    setSyncPlan(null);
+    if (service && courseId && requestId) {
+      decidedSyncs.current.add(requestId);
+      service.syncReject(courseId, requestId).catch(error => console.error("Ablehnung nicht übertragen", error));
+      setStatus("Abgleich abgebrochen – nichts wurde geändert.");
+    }
+  }, [service, courseId, syncPlan]);
 
   const toggleFullscreen = useCallback(async () => {
     if (!app) {
@@ -1047,6 +1135,15 @@ function MaestroApp() {
         {status && !(panelOpen && panelTab === "teacher") && (
           <div className="mx-toast" role="status" onClick={() => setStatus("")}>{status}</div>
         )}
+        {service && <AudioTranscriptBar service={service} teacher={teacher} />}
+        {overwrite && !syncPlan && (
+          <OverwriteDialog key={overwrite.requestId} request={overwrite}
+            onDecide={replace => void decideOverwrite(replace)} />
+        )}
+        {syncPlan && (
+          <SyncDialog key={syncPlan.requestId} plan={syncPlan} busy={syncing} labelOf={labelOf}
+            onConfirm={decisions => void confirmSync(decisions)} onReject={rejectSync} />
+        )}
         <main className="mx-viewer" ref={viewerRef} onScroll={handleScroll}>
           <div className="mx-strip" style={{ height: rowCount * row + 2 * VIEWER_PADDING, width: stripWidth }}>
             {slots.map(number => {
@@ -1076,7 +1173,7 @@ function MaestroApp() {
                   ) : null}
                   {page && service && page.audioTracks.length > 0 && page.lessonNumber > 0 && (
                     <AudioTracks service={service} courseId={courseId} lessonNumber={page.lessonNumber}
-                      tracks={page.audioTracks} />
+                      pdfPageNumber={page.pdfPageNumber} tracks={page.audioTracks} />
                   )}
                   {!page && (
                     <div className="mx-placeholder">

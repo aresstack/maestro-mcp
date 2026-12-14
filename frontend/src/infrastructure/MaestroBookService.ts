@@ -1,9 +1,14 @@
 import type {
   AnnotationLayer,
+  AudioTranscript,
   BookOutline,
   BookmarkEntry,
   BookPage,
+  OverwriteRequest,
   ProgressReport,
+  SyncPlan,
+  SyncResolution,
+  SyncResult,
   TeacherMessage,
   VocabularyCard
 } from "../domain/book";
@@ -36,6 +41,11 @@ export class MaestroBookService {
   /** Eine signierte Adresse, unter der die App den Hörtext abspielen darf. */
   public audioUrl(courseId: string, lessonNumber: number, audioTrackId: string): Promise<{ url: string }> {
     return this.gateway.callServerTool("maestro_app_audio_url", { courseId, lessonNumber, audioTrackId });
+  }
+
+  /** Die maschinelle Abschrift eines Hörtexts mit Zeitmarken, falls es sie schon gibt. */
+  public audioTranscript(courseId: string, lessonNumber: number, audioTrackId: string): Promise<AudioTranscript> {
+    return this.gateway.callServerTool("maestro_app_audio_transcript", { courseId, lessonNumber, audioTrackId });
   }
 
   /** Ein Hörtext als Base64, um ihn einer Nachricht an ChatGPT anzuhängen. */
@@ -73,11 +83,30 @@ export class MaestroBookService {
     return this.gateway.callServerTool("maestro_app_toggle_bookmark", { courseId, pdfPageNumber, label });
   }
 
-  /** Antworten und Markierungen mit dem Hueber-Reader abgleichen; dauert etwa eine Minute. */
-  public syncWithHueber(courseId: string): Promise<{
-    uploaded: number; downloaded: number; deletedRemotely: number; deletedLocally: number; conflicts: number;
+  /** Prüft, was ein Abgleich mit dem Hueber-Reader ändern würde, ohne etwas zu schreiben; dauert etwa eine Minute. */
+  public syncPreview(courseId: string): Promise<SyncPlan> {
+    return this.gateway.callServerTool("maestro_app_sync_preview", { courseId });
+  }
+
+  /** Was die KI angestoßen hat und auf die Entscheidung des Lernenden wartet. */
+  public pending(courseId: string): Promise<{ sync: SyncPlan | null; overwrite: OverwriteRequest | null }> {
+    return this.gateway.callServerTool("maestro_app_pending", { courseId });
+  }
+
+  /** Ersetzt die gewählten Lücken durch den Text vom Scan; die übrigen bleiben. */
+  public overwriteAnswers(courseId: string, requestId: string, replace: string[]): Promise<{
+    replaced: string[]; changedSince: string[]; changedPages: number[];
   }> {
-    return this.gateway.callServerTool("maestro_app_sync", { courseId });
+    return this.gateway.callServerTool("maestro_app_overwrite_answers", { courseId, requestId, replace });
+  }
+
+  /** Führt den bestätigten Abgleich mit den gewählten Konfliktentscheidungen aus. */
+  public syncApply(courseId: string, requestId: string, decisions: Record<string, SyncResolution>): Promise<SyncResult> {
+    return this.gateway.callServerTool("maestro_app_sync_apply", { courseId, requestId, decisions });
+  }
+
+  public syncReject(courseId: string, requestId: string): Promise<{ rejected: boolean }> {
+    return this.gateway.callServerTool("maestro_app_sync_reject", { courseId, requestId });
   }
 
   public conversation(courseId: string): Promise<TeacherMessage[]> {

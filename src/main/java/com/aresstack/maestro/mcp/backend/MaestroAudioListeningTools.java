@@ -6,6 +6,7 @@ import com.aresstack.maestro.application.audio.AudioStream;
 import com.aresstack.maestro.application.audio.AudioStreamSource;
 import com.aresstack.maestro.application.workbook.MaestroWorkbookFacade;
 import com.aresstack.maestro.domain.course.AudioTrack;
+import com.aresstack.maestro.domain.course.AudioTranscript;
 import com.aresstack.maestro.mcp.app.MaestroAppOnlyToolMetaProvider;
 import com.aresstack.maestro.mcp.app.MaestroAppToolMetaProvider;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Hörtexte als Audio an ChatGPT geben: als Werkzeugergebnis für die KI und als Daten für die App, die sie einer
@@ -105,6 +107,78 @@ public class MaestroAudioListeningTools {
         result.put("mimeType", mimeType(chosen));
         result.put("data", Base64.getEncoder().encodeToString(read(chosen)));
         return toJson(result);
+    }
+
+    @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
+            name = "maestro_audio_transcript",
+            title = "Hörtext-Abschrift",
+            description = "Return the machine transcript (Whisper, made locally) of an audio track of a book page, "
+                    + "with start and end time of every section. Use it to explain the listening text or to check "
+                    + "the learner's answers to a listening exercise. The transcript is made automatically and can "
+                    + "contain recognition errors; say so when it matters. If no transcript exists yet, say so "
+                    + "instead of guessing what is said.",
+            metaProvider = MaestroAppToolMetaProvider.class
+    )
+    public String transcript(
+            @McpToolParam(description = "Course identifier.") String courseId,
+            @McpToolParam(description = "PDF page number the track belongs to.") int pdfPageNumber,
+            @McpToolParam(required = false, description = "Track title as printed next to the exercise, e.g. "
+                    + "\"Track 1\" or just \"1\"; omit for the first track of the page.") String track) {
+
+        List<AudioTrack> tracks = workbook.openPage(identityProvider.currentIdentity(), courseId, pdfPageNumber)
+                .audioTracks();
+        AudioTrack chosen = choose(tracks, track);
+        Optional<AudioTranscript> transcript = learning.findTranscript(courseId, chosen);
+        if (!transcript.isPresent()) {
+            return "Für „" + chosen.title() + "“ von PDF-Seite " + pdfPageNumber
+                    + " gibt es noch keine Abschrift.";
+        }
+        StringBuilder text = new StringBuilder();
+        text.append("Maschinelle Abschrift von „").append(chosen.title()).append("“ (PDF-Seite ")
+                .append(pdfPageNumber).append(", Modell ").append(transcript.get().model())
+                .append("; kann Erkennungsfehler enthalten):\n");
+        for (AudioTranscript.Segment segment : transcript.get().segments()) {
+            text.append('[').append(time(segment.startMillis())).append('–').append(time(segment.endMillis()))
+                    .append("] ").append(segment.text()).append('\n');
+        }
+        return text.toString();
+    }
+
+    @McpTool(
+            annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false),
+            name = "maestro_app_audio_transcript",
+            title = "Hörtext-Abschrift für die App",
+            description = "Nur für die Maestro-App: die Abschrift eines Hörtexts mit Zeitmarken für die "
+                    + "mitlaufende Hervorhebung.",
+            metaProvider = MaestroAppOnlyToolMetaProvider.class
+    )
+    public String appTranscript(
+            @McpToolParam(description = "Kurs-ID.") String courseId,
+            @McpToolParam(description = "Lektionsnummer.") int lessonNumber,
+            @McpToolParam(description = "Kennung des Hörtexts.") String audioTrackId) {
+
+        Optional<AudioTranscript> transcript = learning.findTranscript(courseId, lessonNumber, audioTrackId);
+        Map<String, Object> result = new LinkedHashMap<String, Object>();
+        result.put("available", transcript.isPresent());
+        if (transcript.isPresent()) {
+            result.put("model", transcript.get().model());
+            List<Map<String, Object>> segments = new ArrayList<Map<String, Object>>();
+            for (AudioTranscript.Segment segment : transcript.get().segments()) {
+                Map<String, Object> item = new LinkedHashMap<String, Object>();
+                item.put("startMillis", segment.startMillis());
+                item.put("endMillis", segment.endMillis());
+                item.put("text", segment.text());
+                segments.add(item);
+            }
+            result.put("segments", segments);
+        }
+        return toJson(result);
+    }
+
+    private static String time(long millis) {
+        long seconds = millis / 1000;
+        return String.format(Locale.ROOT, "%d:%02d.%d", seconds / 60, seconds % 60, millis % 1000 / 100);
     }
 
     private static AudioTrack choose(List<AudioTrack> tracks, String wanted) {

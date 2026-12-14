@@ -103,6 +103,65 @@ export interface AudioTrack {
   pageY?: number;
 }
 
+/** Maschinelle Abschrift eines Hörtexts; die Zeiten sind Millisekunden ab Beginn. */
+export interface AudioTranscript {
+  available: boolean;
+  model?: string;
+  segments?: { startMillis: number; endMillis: number; text: string }[];
+}
+
+/** Eine Änderung, die ein Abgleich mit Hueber vornehmen würde. */
+export interface SyncChange {
+  id: string;
+  kind: "UPLOAD" | "DOWNLOAD" | "DELETE_REMOTE" | "DELETE_LOCAL" | "CONFLICT";
+  pdfPageNumber: number;
+  answer: boolean;
+  subject: string;
+  maestroText: string | null;
+  hueberText: string | null;
+  inMaestro: boolean;
+  inHueber: boolean;
+  destructive: boolean;
+  options: SyncResolution[];
+  defaultResolution: SyncResolution | null;
+}
+
+export type SyncResolution = "MAESTRO" | "HUEBER" | "BOTH";
+
+/** Geprüfter, noch nicht ausgeführter Abgleich; {@code requestedBy} sagt, ob die KI oder die App ihn anstieß. */
+export interface SyncPlan {
+  pending: boolean;
+  requestId?: string;
+  requestedBy?: "chat" | "app";
+  changes?: SyncChange[];
+}
+
+/** Lücken, in denen beim Übertragen vom Scan schon etwas anderes stand; der Lernende entscheidet. */
+export interface OverwriteRequest {
+  requestId: string;
+  items: {
+    id: string;
+    pdfPageNumber: number;
+    printedPage: string;
+    exerciseId: string;
+    exerciseNumber: number | null;
+    fieldId: string;
+    existing: string;
+    text: string;
+  }[];
+}
+
+export interface SyncResult {
+  applied: boolean;
+  message?: string;
+  uploaded?: number;
+  downloaded?: number;
+  deletedRemotely?: number;
+  deletedLocally?: number;
+  conflicts?: number;
+  changedPages?: number[];
+}
+
 export interface BookPage {
   courseId: string;
   pdfPageNumber: number;
