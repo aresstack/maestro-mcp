@@ -92,6 +92,12 @@ export function useTouchGestures(options: TouchGestureOptions) {
     let tapStart: { x: number; y: number; time: number } | null = null;
     let lastTap: { x: number; y: number; time: number } | null = null;
     const onTouchStart = (event: TouchEvent) => {
+      // Der Stift schreibt und zeichnet; Doppeltippen und Wischen gehören den Fingern.
+      if ([...event.touches].some(touch => (touch as Touch & { touchType?: string }).touchType === "stylus")) {
+        tapStart = null;
+        edgeStart = null;
+        return;
+      }
       // Lücken, Ankreuzfelder und Knöpfe behalten ihr eigenes Tippverhalten.
       const interactive = (event.target as Element | null)?.closest("input, textarea, button, select, a");
       tapStart = event.touches.length === 1 && !interactive

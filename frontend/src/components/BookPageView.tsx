@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import type { Annotation, AnnotationLayer, Bounds, BookPage, FieldEvaluation, PageExercise } from "../domain/book";
+import { Icon } from "./Icon";
 
 /** Zeichenwerkzeug; {@code null} heißt: Lücken ausfüllen und Aufgaben auswählen. */
 export type DrawingTool = "INK" | "HIGHLIGHT" | "TEXT" | "COMMENT" | "COVER" | "ERASER" | null;
@@ -21,6 +22,8 @@ interface BookPageViewProps {
   onSelectExercise: (exerciseId: string) => void;
   onAnswerChange: (exercise: PageExercise, fieldId: string, text: string) => void;
   onLayerChange: (layer: AnnotationLayer) => void;
+  /** Touch-Geräte: Lücken öffnen den Eingabedialog statt der winzigen Felder auf der Seite. */
+  onOpenEditor?: (exercise: PageExercise, fieldId: string) => void;
 }
 
 interface TextDraft {
@@ -99,7 +102,8 @@ export function BookPageView({
   selectedExerciseId,
   onSelectExercise,
   onAnswerChange,
-  onLayerChange
+  onLayerChange,
+  onOpenEditor
 }: BookPageViewProps) {
   const overlay = useRef<SVGSVGElement | null>(null);
   const [stroke, setStroke] = useState<number[] | null>(null);
@@ -384,6 +388,9 @@ export function BookPageView({
               spellCheck={false}
               autoComplete="off"
               aria-label={"Aufgabe " + exercise.number + ", Lücke " + field.id}
+              readOnly={onOpenEditor !== undefined}
+              inputMode={onOpenEditor ? "none" : undefined}
+              onClick={() => onOpenEditor?.(exercise, field.id)}
               onFocus={() => onSelectExercise(exercise.id)}
               onChange={event => onAnswerChange(exercise, field.id, event.target.value)}
               onContextMenu={event => hideField(event, exercise, field.id)}
@@ -417,6 +424,29 @@ export function BookPageView({
           />
         )}
       </svg>
+
+      {/* Wie im Hueber-Reader: ein Knopf an jeder Übung mit Lücken öffnet den Eingabedialog. */}
+      {onOpenEditor && page.exercises.map(exercise => {
+        const blanks = exercise.answerFields.filter(field => field.kind !== "CHOICE"
+          && !layer.hiddenAnswerFieldKeys.includes(exercise.id + "#" + field.id));
+        if (blanks.length === 0) {
+          return null;
+        }
+        const anchor = exercise.bounds.right > exercise.bounds.left ? exercise.bounds : blanks[0].bounds;
+        return (
+          <button
+            key={"bearbeiten-" + exercise.id}
+            type="button"
+            className="mx-exercise-edit"
+            style={{ left: box(anchor).left, top: box(anchor).top }}
+            title={"Aufgabe " + exercise.number + " bearbeiten"}
+            onPointerDown={event => event.stopPropagation()}
+            onClick={() => { onSelectExercise(exercise.id); onOpenEditor(exercise, blanks[0].id); }}
+          >
+            <Icon name="pen" size={14} />
+          </button>
+        );
+      })}
 
       {layer.hiddenAnswerFieldKeys.length > 0 && (
         <button

@@ -2,6 +2,7 @@ import { useApp } from "@modelcontextprotocol/ext-apps/react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { MaestroTeacher } from "./application/MaestroTeacher";
+import { AnswerEditor } from "./components/AnswerEditor";
 import { AudioTracks } from "./components/AudioTracks";
 import { BookPageView } from "./components/BookPageView";
 import type { DrawingTool } from "./components/BookPageView";
@@ -75,6 +76,8 @@ const SYNC_INTERVAL = 6000;
 /** So lange nach einer eigenen Eingabe gilt der Wert in der App, damit ältere Serverstände ihn nicht überschreiben. */
 const LOCAL_EDIT_GRACE = 8000;
 const CSS_PIXELS_PER_POINT = 96 / 72;
+/** Touch-Geräte (Tablet, Handy) schreiben in den Eingabedialog statt in die kleinen Felder auf der Seite. */
+const TOUCH_FIRST = window.matchMedia("(pointer: coarse)").matches;
 /** Unter dieser Breite (Handy, Tablet hochkant) passt die Werkzeugleiste kompakt in eine Zeile. */
 const COMPACT_WIDTH = 900;
 const LAST_PAGE_KEY = "maestro.lastPdfPage";
@@ -168,6 +171,8 @@ function MaestroApp() {
   const [dock, setDock] = useState<Dock>(readDock);
   const [dragging, setDragging] = useState<Dock | null>(null);
   const [compact, setCompact] = useState(window.innerWidth < COMPACT_WIDTH);
+  /** Offener Eingabedialog: Seite, Übung und die Lücke, die den Fokus bekommt. */
+  const [editor, setEditor] = useState<{ page: number; exerciseId: string; fieldId: string } | null>(null);
   const [panelOpen, setPanelOpen] = useState(read(PANEL_KEY) === "open");
   const [panelWidth, setPanelWidth] = useState(Math.max(260, Math.min(460, Number(read(PANEL_WIDTH_KEY)) || 300)));
   const [panelTab, setPanelTab] = useState<PanelTab>("exercises");
@@ -1007,6 +1012,9 @@ function MaestroApp() {
                       selectedExerciseId={selection?.page === number ? selection.exerciseId : ""}
                       onSelectExercise={id => selectExercise(number, id, false)}
                       onAnswerChange={(exercise, fieldId, text) => handleAnswerChange(page, exercise, fieldId, text)}
+                      onOpenEditor={TOUCH_FIRST && tool === null
+                        ? (exercise, fieldId) => setEditor({ page: number, exerciseId: exercise.id, fieldId })
+                        : undefined}
                       onLayerChange={layer => changeLayer(number, layer)}
                     />
                   ) : null}
@@ -1031,6 +1039,22 @@ function MaestroApp() {
 
       {layoutDock === "right" && toolbar}
       {dragging && <div className={"mx-dock-hint mx-dock-hint--" + dragging} aria-hidden="true" />}
+      {editor && pages[editor.page] && (() => {
+        const page = pages[editor.page];
+        const exercise = page.exercises.find(item => item.id === editor.exerciseId);
+        return exercise ? (
+          <AnswerEditor
+            page={page}
+            exercise={exercise}
+            pageLabel={labelOf(editor.page)}
+            focusFieldId={editor.fieldId}
+            hiddenFieldIds={page.annotations.hiddenAnswerFieldKeys
+              .filter(key => key.startsWith(exercise.id + "#")).map(key => key.slice(exercise.id.length + 1))}
+            onChange={(fieldId, text) => handleAnswerChange(page, exercise, fieldId, text)}
+            onClose={() => setEditor(null)}
+          />
+        ) : null;
+      })()}
     </div>
   );
 }
