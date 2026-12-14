@@ -94,7 +94,10 @@ public class MaestroDiagnostics {
     public static class DiagnoseResourceMeta implements MetaProvider {
         @Override
         public Map<String, Object> getMeta() {
-            return Map.of("ui", Map.of("prefersBorder", Boolean.TRUE));
+            return Map.of(
+                    "ui", Map.of("prefersBorder", Boolean.TRUE),
+                    "openai/ui", Map.of("availableDisplayModes", List.of("inline", "fullscreen"))
+            );
         }
     }
 
@@ -103,7 +106,8 @@ public class MaestroDiagnostics {
         public Map<String, Object> getMeta() {
             return Map.of(
                     "ui", Map.of("resourceUri", RESOURCE_URI, "visibility", List.of("model", "app")),
-                    "openai/outputTemplate", RESOURCE_URI
+                    "openai/outputTemplate", RESOURCE_URI,
+                    "openai/widgetAccessible", Boolean.TRUE
             );
         }
     }

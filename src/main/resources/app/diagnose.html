@@ -78,10 +78,13 @@
         appInfo: { name: "Maestro-Diagnose", version: "1" },
         appCapabilities: {}
       }).then(function (result) {
+        var hostContext = result && result.hostContext ? result.hostContext : {};
+        var availableModes = Array.isArray(hostContext.availableDisplayModes)
+          ? hostContext.availableDisplayModes.join(", ") : "nicht gemeldet";
         step("handshake", "Verbindung zu ChatGPT steht (" + (result && result.hostInfo
           ? result.hostInfo.name + " " + result.hostInfo.version : "unbekannter Gastgeber") + ", Protokoll "
-          + (result && result.protocolVersion) + ", Anzeige " + (result && result.hostContext
-          ? result.hostContext.displayMode + ", Plattform " + result.hostContext.platform : "?") + ")", "ok");
+          + (result && result.protocolVersion) + ", Anzeige " + (hostContext.displayMode || "nicht gemeldet")
+          + ", verfügbare Modi " + availableModes + ", Plattform " + (hostContext.platform || "nicht gemeldet") + ")", "ok");
         window.parent.postMessage({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} }, "*");
         step("tool", "Werkzeugaufruf wird geprüft …", "wait");
         return request("tools/call", { name: "maestro_diagnose_report", arguments: { report: report } });
