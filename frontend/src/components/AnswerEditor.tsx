@@ -1,152 +1,100 @@
 import { useEffect, useRef, useState } from "react";
-import type { AnswerField, BookPage, PageExercise } from "../domain/book";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import { Icon } from "./Icon";
 
 interface AnswerEditorProps {
-  page: BookPage;
-  exercise: PageExercise;
-  pageLabel: string;
-  /** Die Lücke, die beim Öffnen den Fokus bekommt. */
-  focusFieldId: string;
-  /** Lücken, die der Lernende als „kein Antwortfeld“ ausgeblendet hat. */
-  hiddenFieldIds: string[];
-  onChange: (fieldId: string, text: string) => void;
+  /** Lage der angetippten Lücke im Fenster; das Feld öffnet sich direkt darunter oder darüber. */
+  anchor: { left: number; top: number; bottom: number };
+  initialText: string;
+  onCommit: (text: string) => void;
   onClose: () => void;
 }
 
-/** So viel Seite links und rechts der Lücke zeigt der Ausschnitt, in PDF-Punkten. */
-const SNIPPET_MARGIN_X = 170;
-const SNIPPET_MARGIN_Y = 9;
-
-const SPECIAL = ["á", "é", "í", "ó", "ú", "ü", "ñ", "¿", "¡", "Á", "É", "Í", "Ó", "Ú", "Ñ"];
+const WIDTH = 420;
+const HEIGHT = 132;
 
 /**
- * Eingabefenster über der Buchseite, wie die Übungsdialoge im Hueber-Reader: große Felder für alle Lücken einer
- * Übung, eine Leiste mit spanischen Sonderzeichen und „Fertig“ oder „Abbrechen“. Das Fenster liegt außerhalb des
- * Buchbetrachters, damit die Handschrift-Erkennung des Tablets in die Felder schreiben kann, statt die Seite zu
- * verschieben. Gespeichert wird bei jeder Änderung; „Abbrechen“ stellt den Stand beim Öffnen wieder her.
+ * Ein kleines Schreibfeld direkt an der angetippten Lücke, für den Stift auf dem Tablet. Die Handschrift erkennt das
+ * Tablet selbst und schreibt sie ins Feld. Solange es offen ist, fängt eine durchsichtige Fläche alle Berührungen
+ * außerhalb ab: Die Hand darf aufliegen, ohne eine andere Lücke zu wählen, die Seite zu verschieben oder das Feld zu
+ * schließen. Erst „Übernehmen“ speichert; „Schließen“ verwirft.
  */
-export function AnswerEditor({ page, exercise, pageLabel, focusFieldId, hiddenFieldIds, onChange, onClose }: AnswerEditorProps) {
-  const fields = exercise.answerFields.filter(field => field.kind !== "CHOICE" && !hiddenFieldIds.includes(field.id));
-  const original = useRef(new Map(fields.map(field => [field.id, field.response])));
-  const inputs = useRef(new Map<string, HTMLTextAreaElement>());
-  const [active, setActive] = useState(focusFieldId);
+export function AnswerEditor({ anchor, initialText, onCommit, onClose }: AnswerEditorProps) {
+  const [text, setText] = useState(initialText);
+  const [history, setHistory] = useState<string[]>([]);
+  const input = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    const input = inputs.current.get(focusFieldId) ?? inputs.current.values().next().value;
-    input?.focus();
-    input?.setSelectionRange(input.value.length, input.value.length);
-  }, [focusFieldId]);
+    input.current?.focus();
+  }, []);
 
-  const insert = (text: string) => {
-    const input = inputs.current.get(active);
-    if (!input) {
-      return;
-    }
-    const start = input.selectionStart ?? input.value.length;
-    const end = input.selectionEnd ?? input.value.length;
-    onChange(active, input.value.slice(0, start) + text + input.value.slice(end));
-    window.requestAnimationFrame(() => {
-      input.focus();
-      input.setSelectionRange(start + text.length, start + text.length);
-    });
+  const change = (next: string) => {
+    setHistory(current => [...current, text].slice(-50));
+    setText(next);
   };
 
-  const cancel = () => {
-    fields.forEach(field => {
-      const before = original.current.get(field.id) ?? "";
-      if (field.response !== before) {
-        onChange(field.id, before);
+  const undo = () => {
+    setHistory(current => {
+      if (current.length > 0) {
+        setText(current[current.length - 1]);
       }
+      return current.slice(0, -1);
     });
-    onClose();
   };
+
+  // Unter der Lücke, wenn dort Platz ist, sonst darüber; immer ganz im Fenster.
+  const left = Math.max(8, Math.min(anchor.left, window.innerWidth - WIDTH - 8));
+  const top = anchor.bottom + 8 + HEIGHT < window.innerHeight
+    ? anchor.bottom + 8
+    : Math.max(8, anchor.top - HEIGHT - 8);
+
+  // Knöpfe lösen auf pointerdown nicht den Fokuswechsel aus, damit die Eingabe aktiv bleibt.
+  const keep = (event: ReactPointerEvent) => event.preventDefault();
 
   return (
-    <div className="mx-editor-backdrop" onPointerDown={event => { if (event.target === event.currentTarget) { onClose(); } }}>
-      <div className="mx-editor" role="dialog" aria-label={"Aufgabe " + exercise.number + " bearbeiten"}>
-        <div className="mx-editor-head">
-          <span className="mx-teacher-label">Aufgabe {exercise.number} · Buchseite {pageLabel}</span>
-          <span className="mx-editor-title">{exercise.heading}</span>
-        </div>
-
-        {/* Oben statt unten, damit die schreibende Hand sie nicht verdeckt. */}
-        <div className="mx-editor-keys" aria-label="Sonderzeichen">
-          {SPECIAL.map(letter => (
-            <button key={letter} type="button" className="mx-editor-key"
-              onPointerDown={event => event.preventDefault()} onClick={() => insert(letter)}>
-              {letter}
-            </button>
-          ))}
-          <button type="button" className="mx-editor-key mx-editor-key--wide" title="Feld leeren"
-            onPointerDown={event => event.preventDefault()} onClick={() => onChange(active, "")}>
-            <Icon name="eraser" size={16} /> Leeren
+    <div className="mx-input-shield" onPointerDown={event => event.preventDefault()}
+      onContextMenu={event => event.preventDefault()}>
+      <div className="mx-input-popup" style={{ left, top, width: Math.min(WIDTH, window.innerWidth - 16) }}
+        onPointerDown={event => event.stopPropagation()}>
+        <div className="mx-input-tools">
+          <button type="button" title="Rückgängig" onPointerDown={keep} onClick={undo} disabled={history.length === 0}>
+            <Icon name="undo" size={18} />
+          </button>
+          <button type="button" title="Eingabe leeren" onPointerDown={keep} onClick={() => change("")}>
+            <Icon name="eraser" size={18} />
+          </button>
+          <button type="button" title="Tastatur einblenden" onPointerDown={keep}
+            onClick={() => { input.current?.blur(); input.current?.focus(); }}>
+            ⌨
+          </button>
+          <span className="mx-input-spacer" />
+          <button type="button" title="Schließen, ohne zu speichern" onPointerDown={keep} onClick={onClose}>
+            <Icon name="close" size={18} />
+          </button>
+          <button type="button" className="mx-input-commit" title="Übernehmen" onPointerDown={keep}
+            onClick={() => { onCommit(text.trim()); onClose(); }}>
+            <Icon name="check" size={18} /> Übernehmen
           </button>
         </div>
-
-        <div className="mx-editor-fields">
-          {fields.map(field => (
-            <label key={field.id} className={"mx-editor-field" + (field.id === active ? " mx-editor-field--active" : "")}>
-              <Snippet page={page} field={field} />
-              <textarea
-                ref={element => { if (element) { inputs.current.set(field.id, element); } }}
-                rows={1}
-                value={field.response}
-                spellCheck={false}
-                autoCapitalize="off"
-                autoCorrect="off"
-                lang="es"
-                onFocus={() => setActive(field.id)}
-                onChange={event => onChange(field.id, event.target.value.replace(/\n/g, " "))}
-              />
-            </label>
-          ))}
-          {fields.length === 0 && <p className="mx-muted">Diese Übung hat keine Lücken zum Schreiben.</p>}
-        </div>
-
-        <div className="mx-editor-actions">
-          <button type="button" className="mx-chip-button" onClick={cancel}>Abbrechen</button>
-          <button type="button" className="mx-chip-button mx-chip-button--primary" onClick={onClose}>Fertig</button>
-        </div>
+        <input
+          ref={input}
+          className="mx-input-field"
+          value={text}
+          lang="es"
+          spellCheck={false}
+          autoCapitalize="off"
+          autoCorrect="off"
+          onChange={event => change(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === "Enter") {
+              onCommit(text.trim());
+              onClose();
+            } else if (event.key === "Escape") {
+              onClose();
+            }
+          }}
+        />
       </div>
-    </div>
-  );
-}
-
-/**
- * Der Ausschnitt der Buchseite um eine Lücke, mit der Lücke markiert: So sieht man auch in Tabellen und Listen,
- * welches Feld man gerade ausfüllt.
- */
-function Snippet({ page, field }: { page: BookPage; field: AnswerField }) {
-  const b = field.bounds;
-  const left = Math.max(0, b.left - SNIPPET_MARGIN_X);
-  const right = Math.min(page.widthPoints, b.right + SNIPPET_MARGIN_X);
-  const top = Math.min(page.heightPoints, b.top + SNIPPET_MARGIN_Y);
-  const bottom = Math.max(0, b.bottom - SNIPPET_MARGIN_Y);
-  const width = right - left;
-  const height = top - bottom;
-  const percent = (value: number, total: number) => (total <= 0 ? 0 : value / total * 100) + "%";
-  return (
-    <div
-      className="mx-editor-snippet"
-      aria-hidden="true"
-      style={{
-        aspectRatio: width + " / " + height,
-        backgroundImage: "url(data:" + page.image.mimeType + ";base64," + page.image.data + ")",
-        backgroundSize: (page.widthPoints / width * 100) + "% auto",
-        backgroundPosition: percent(left, page.widthPoints - width) + " "
-          + percent(page.heightPoints - top, page.heightPoints - height)
-      }}
-    >
-      <span
-        className="mx-editor-snippet-mark"
-        style={{
-          left: (b.left - left) / width * 100 + "%",
-          top: (top - b.top) / height * 100 + "%",
-          width: (b.right - b.left) / width * 100 + "%",
-          height: (b.top - b.bottom) / height * 100 + "%"
-        }}
-      />
     </div>
   );
 }

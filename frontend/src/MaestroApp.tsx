@@ -173,7 +173,9 @@ function MaestroApp() {
   const [dragging, setDragging] = useState<Dock | null>(null);
   const [compact, setCompact] = useState(window.innerWidth < COMPACT_WIDTH);
   /** Offener Eingabedialog: Seite, Übung und die Lücke, die den Fokus bekommt. */
-  const [editor, setEditor] = useState<{ page: number; exerciseId: string; fieldId: string } | null>(null);
+  const [editor, setEditor] = useState<{
+    page: number; exerciseId: string; fieldId: string; anchor: { left: number; top: number; bottom: number };
+  } | null>(null);
   const [panelOpen, setPanelOpen] = useState(read(PANEL_KEY) === "open");
   const [panelWidth, setPanelWidth] = useState(Math.max(260, Math.min(460, Number(read(PANEL_WIDTH_KEY)) || 300)));
   const [panelTab, setPanelTab] = useState<PanelTab>("exercises");
@@ -1066,7 +1068,8 @@ function MaestroApp() {
                       onSelectExercise={id => selectExercise(number, id, false)}
                       onAnswerChange={(exercise, fieldId, text) => handleAnswerChange(page, exercise, fieldId, text)}
                       onOpenEditor={TOUCH_FIRST && tool === null
-                        ? (exercise, fieldId) => setEditor({ page: number, exerciseId: exercise.id, fieldId })
+                        ? (exercise, fieldId, anchor) => setEditor({ page: number, exerciseId: exercise.id, fieldId,
+                          anchor: { left: anchor.left, top: anchor.top, bottom: anchor.bottom } })
                         : undefined}
                       onLayerChange={layer => changeLayer(number, layer)}
                     />
@@ -1095,15 +1098,12 @@ function MaestroApp() {
       {editor && pages[editor.page] && (() => {
         const page = pages[editor.page];
         const exercise = page.exercises.find(item => item.id === editor.exerciseId);
-        return exercise ? (
+        const field = exercise?.answerFields.find(item => item.id === editor.fieldId);
+        return exercise && field ? (
           <AnswerEditor
-            page={page}
-            exercise={exercise}
-            pageLabel={labelOf(editor.page)}
-            focusFieldId={editor.fieldId}
-            hiddenFieldIds={page.annotations.hiddenAnswerFieldKeys
-              .filter(key => key.startsWith(exercise.id + "#")).map(key => key.slice(exercise.id.length + 1))}
-            onChange={(fieldId, text) => handleAnswerChange(page, exercise, fieldId, text)}
+            anchor={editor.anchor}
+            initialText={field.response}
+            onCommit={text => handleAnswerChange(page, exercise, field.id, text)}
             onClose={() => setEditor(null)}
           />
         ) : null;
