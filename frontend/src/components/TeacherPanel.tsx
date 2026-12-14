@@ -20,6 +20,8 @@ interface TeacherPanelProps {
   waiting: boolean;
   status: string;
   onAction: (action: TeachingAction, withExercise: boolean) => void;
+  /** Weitere Einträge am Ende des Aktionsmenüs, z. B. Hörtexte an ChatGPT schicken. */
+  extraActions?: Array<{ key: string; label: string; onClick: () => void }>;
 }
 
 /**
@@ -75,6 +77,13 @@ export function TeacherPanel(props: TeacherPanelProps) {
                 <button key={item.action} type="button" className="mx-menu-item" title={item.description}
                   onClick={() => { setMenuOpen(false); props.onAction(item.action, false); }}>
                   <Icon name={item.icon} size={15} /> {item.label}
+                </button>
+              ))}
+              {props.extraActions && props.extraActions.length > 0 && <div className="mx-menu-separator" />}
+              {props.extraActions?.map(item => (
+                <button key={item.key} type="button" className="mx-menu-item"
+                  onClick={() => { setMenuOpen(false); item.onClick(); }}>
+                  {item.label}
                 </button>
               ))}
             </div>

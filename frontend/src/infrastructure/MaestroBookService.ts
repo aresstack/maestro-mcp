@@ -38,6 +38,13 @@ export class MaestroBookService {
     return this.gateway.callServerTool("maestro_app_audio_url", { courseId, lessonNumber, audioTrackId });
   }
 
+  /** Ein Hörtext als Base64, um ihn einer Nachricht an ChatGPT anzuhängen. */
+  public audioData(courseId: string, lessonNumber: number, audioTrackId: string): Promise<{
+    title: string; mimeType: string; data: string;
+  }> {
+    return this.gateway.callServerTool("maestro_app_audio_data", { courseId, lessonNumber, audioTrackId });
+  }
+
   public async saveAnswer(
     courseId: string,
     pdfPageNumber: number,

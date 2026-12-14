@@ -15,6 +15,7 @@ import { useTouchGestures } from "./components/useTouchGestures";
 import type { Dock, MenuChoice, ToolDefinition } from "./components/Toolbar";
 import type {
   AnnotationLayer,
+  AudioTrack,
   BookmarkEntry,
   BookOutline,
   BookPage,
@@ -249,6 +250,9 @@ function MaestroApp() {
       device: navigator.userAgent,
       window: window.innerWidth + " × " + window.innerHeight + " px, Pixeldichte " + (window.devicePixelRatio || 1),
       hostInfo: JSON.stringify(app.getHostVersion() ?? null),
+      hostCapabilities: JSON.stringify(app.getHostCapabilities() ?? null),
+      windowOpenaiFunctions: openai
+        ? Object.keys(openai).filter(key => typeof openai[key] === "function").join(", ") : "-",
       hostContext: JSON.stringify({
         displayMode: context?.displayMode, availableDisplayModes: context?.availableDisplayModes,
         platform: context?.platform, containerDimensions: context?.containerDimensions,
@@ -705,6 +709,47 @@ function MaestroApp() {
     return () => window.clearInterval(timer);
   }, [service, courseId, storePage, showTeacher]);
 
+  /**
+   * Praxistest: einen Hörtext als Audio an ChatGPT schicken. Erst als Nachricht mit Audio-Anhang; nimmt ChatGPT
+   * die nicht an und bietet window.openai.uploadFile, dann als hochgeladene Datei mit einer Textnachricht.
+   */
+  const sendAudioToChat = useCallback(async (track: AudioTrack, lessonNumber: number, pageLabel: string) => {
+    if (!service || !gateway) {
+      return;
+    }
+    setPanelOpen(true);
+    setPanelTab("teacher");
+    setStatus("Hörtext „" + track.title + "“ wird an ChatGPT geschickt …");
+    try {
+      const audio = await service.audioData(courseId, lessonNumber, track.id);
+      const prompt = "Hör dir diesen Hörtext an („" + track.title + "“, Buchseite " + pageLabel + ") und schreib "
+        + "wörtlich auf Spanisch ab, was gesagt wird. Wenn bei dir kein Audio ankommt, sag das bitte ausdrücklich, "
+        + "statt zu raten. [Maestro-Test: Audio direkt an ChatGPT]";
+      const direct = await gateway.sendAudioMessage(prompt, audio.data, audio.mimeType);
+      if (direct.accepted) {
+        setStatus("ChatGPT hat die Nachricht mit Audio angenommen. Schau im Chat, ob es den Hörtext wirklich "
+          + "abschreibt oder nur rät.");
+        return;
+      }
+      const openai = (window as unknown as {
+        openai?: {
+          uploadFile?: (file: File) => Promise<{ fileId?: string } | undefined>;
+          sendFollowUpMessage?: (args: { prompt: string }) => Promise<void>;
+        };
+      }).openai;
+      if (openai?.uploadFile && openai.sendFollowUpMessage) {
+        const bytes = Uint8Array.from(atob(audio.data), letter => letter.charCodeAt(0));
+        const uploaded = await openai.uploadFile(new File([bytes], track.title + ".mp3", { type: audio.mimeType }));
+        await openai.sendFollowUpMessage({ prompt: prompt + " (Datei " + (uploaded?.fileId ?? "?") + ")" });
+        setStatus("Audio als Nachricht abgelehnt (" + direct.detail + "); stattdessen als Datei hochgeladen.");
+        return;
+      }
+      setStatus("ChatGPT nimmt kein Audio aus der App an (" + direct.detail + ") und bietet keinen Datei-Upload.");
+    } catch (error: unknown) {
+      setStatus("Hörtext konnte nicht an ChatGPT geschickt werden: " + errorText(error));
+    }
+  }, [service, gateway, courseId]);
+
   const askTeacher = useCallback(async (action: TeachingAction, withExercise: boolean) => {
     if (!teacher || !contextPage) {
       return;
@@ -980,6 +1025,14 @@ function MaestroApp() {
                     waiting={waiting}
                     status={status}
                     onAction={(action, withExercise) => void askTeacher(action, withExercise)}
+                    extraActions={contextPage && contextPage.lessonNumber > 0
+                      ? contextPage.audioTracks.map(track => ({
+                          key: "audio-" + track.id,
+                          label: "▶ " + track.title + " an ChatGPT schicken (Test)",
+                          onClick: () => void sendAudioToChat(track, contextPage.lessonNumber,
+                            labelOf(contextPage.pdfPageNumber))
+                        }))
+                      : []}
                   />
                 }
               />

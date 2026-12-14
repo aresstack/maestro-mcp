@@ -55,6 +55,22 @@ export class McpHostGateway {
     });
   }
 
+  /**
+   * Eine Nachricht mit Text und Audio an den Chat; liefert, ob ChatGPT sie angenommen hat. Ob ChatGPT Audio aus
+   * einer App annimmt, ist nicht dokumentiert – deshalb wird das Ergebnis zurückgegeben statt geworfen.
+   */
+  public async sendAudioMessage(text: string, data: string, mimeType: string): Promise<{ accepted: boolean; detail: string }> {
+    try {
+      const result = await this.app.sendMessage({
+        role: "user",
+        content: [{ type: "text", text }, { type: "audio", data, mimeType }]
+      });
+      return { accepted: !result.isError, detail: result.isError ? "ChatGPT hat die Nachricht abgelehnt" : "angenommen" };
+    } catch (error: unknown) {
+      return { accepted: false, detail: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
   public async sendMessage(message: string): Promise<void> {
     const result = await this.app.sendMessage({
       role: "user",
