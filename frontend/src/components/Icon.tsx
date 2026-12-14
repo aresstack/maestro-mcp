@@ -6,7 +6,7 @@ export type IconName =
   | "undo" | "redo" | "bookmark" | "bookmarkFilled" | "zoomIn" | "zoomOut" | "fullscreen"
   | "previous" | "next" | "check" | "hint" | "explain" | "solution" | "example" | "quiz"
   | "dialog" | "grammar" | "compass" | "list" | "contents" | "cards" | "chart" | "close"
-  | "pageSize" | "up" | "down" | "send" | "sync" | "more";
+  | "pageSize" | "up" | "down" | "send" | "sync" | "more" | "table" | "settings" | "repeat" | "plus";
 
 const PATHS: Record<IconName, string> = {
   sidebar: "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M9 4v16",
@@ -40,6 +40,10 @@ const PATHS: Record<IconName, string> = {
   list: "M9 6h11 M9 12h11 M9 18h11 M4 6h1 M4 12h1 M4 18h1",
   contents: "M4 6h1 M8 6h12 M4 10h1 M11 10h9 M4 14h1 M8 14h12 M4 18h1 M11 18h9",
   cards: "M7 4h12v14H7z M4 7v13h12",
+  table: "M3 5h18v14H3z M3 10h18 M3 15h18 M9 5v14",
+  settings: "M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
+  repeat: "M17 2l3 3-3 3 M4 11V9a4 4 0 0 1 4-4h12 M7 22l-3-3 3-3 M20 13v2a4 4 0 0 1-4 4H4",
+  plus: "M12 5v14 M5 12h14",
   chart: "M4 20V10 M10 20V4 M16 20v-7 M21 20H3",
   close: "M6 6l12 12 M18 6L6 18",
   pageSize: "M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M3 9l-1.5 3L3 15 M21 9l1.5 3L21 15",

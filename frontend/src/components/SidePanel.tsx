@@ -6,13 +6,13 @@ import type {
   BookPage,
   Chapter,
   ProgressReport,
-  VocabularyCard,
-  VocabularyStatistics
+  VocabularyViewRequest
 } from "../domain/book";
 import { MISTAKE_LABELS } from "../domain/book";
 import type { MaestroBookService } from "../infrastructure/MaestroBookService";
 import { Icon } from "./Icon";
 import type { IconName } from "./Icon";
+import { VocabularyPanel } from "./vocabulary/VocabularyPanel";
 
 export type PanelTab = "exercises" | "teacher" | "contents" | "bookmarks" | "vocabulary" | "progress";
 
@@ -44,6 +44,8 @@ interface SidePanelProps {
   bookmarks: BookmarkEntry[];
   service: MaestroBookService;
   onPractiseVocabulary: () => void;
+  /** Wunsch der KI, die Vokabeln in einer bestimmten Ansicht zu zeigen. */
+  vocabularyRequest?: VocabularyViewRequest | null;
   /** Der Lehrer-Chat; er füllt den Tab „Lehrer“ ganz aus. */
   teacher: ReactNode;
   /** Nur gesetzt, wenn die Seitenleiste den ganzen Bildschirm einnimmt: zurück zum Buch. */
@@ -84,7 +86,10 @@ export function SidePanel(props: SidePanelProps) {
         {props.tab === "exercises" && <ExercisesPanel {...props} />}
         {props.tab === "contents" && <ContentsPanel {...props} />}
         {props.tab === "bookmarks" && <BookmarksPanel {...props} />}
-        {props.tab === "vocabulary" && <VocabularyPanel {...props} />}
+        {props.tab === "vocabulary" && (
+          <VocabularyPanel service={props.service} courseId={props.outline.courseId} lessonNumber={props.lessonNumber}
+            onPractiseVocabulary={props.onPractiseVocabulary} request={props.vocabularyRequest ?? null} />
+        )}
         {props.tab === "progress" && <ProgressPanel {...props} />}
       </div>
     </aside>
@@ -192,101 +197,6 @@ function BookmarksPanel({ bookmarks, outline, onOpenPage }: SidePanelProps) {
       ))}
     </ul>
   );
-}
-
-function VocabularyPanel({ service, outline, lessonNumber, onPractiseVocabulary }: SidePanelProps) {
-  const [cards, setCards] = useState<VocabularyCard[] | null>(null);
-  const [statistics, setStatistics] = useState<VocabularyStatistics | null>(null);
-  const [revealed, setRevealed] = useState(false);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    setCards(null);
-    setError("");
-    setStatistics(null);
-    service.vocabularyStatistics(outline.courseId, lessonNumber)
-      .then(loaded => { if (!cancelled) { setStatistics(loaded); } })
-      .catch(() => undefined);
-    service.dueCards(outline.courseId, lessonNumber, 20)
-      .then(loaded => { if (!cancelled) { setCards(loaded); setRevealed(false); } })
-      .catch((loadError: unknown) => {
-        if (!cancelled) {
-          setError(loadError instanceof Error ? loadError.message : String(loadError));
-        }
-      });
-    return () => { cancelled = true; };
-  }, [service, outline.courseId, lessonNumber]);
-
-  const grade = async (value: string) => {
-    if (!cards || cards.length === 0) {
-      return;
-    }
-    setBusy(true);
-    try {
-      await service.review(outline.courseId, cards[0].id, value);
-      setCards(cards.slice(1));
-      service.vocabularyStatistics(outline.courseId, lessonNumber).then(setStatistics).catch(() => undefined);
-      setRevealed(false);
-    } catch (reviewError: unknown) {
-      setError(reviewError instanceof Error ? reviewError.message : String(reviewError));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const scope = lessonNumber > 0 ? "Lektion " + lessonNumber : "alle Lektionen";
-  const counts = statistics ? statistics.due + " fällig · " + statistics.fresh + " neu · " + statistics.learned
-    + " gelernt · " + statistics.total + " Karten" : cards ? cards.length + " Karten zum Üben" : "";
-  if (error) {
-    return <p className="mx-error">{error}</p>;
-  }
-  if (!cards) {
-    return <p className="mx-muted">Vokabeln werden geladen …</p>;
-  }
-  const card = cards[0];
-  return (
-    <div className="mx-vocab">
-      <p className="mx-muted">{scope}: {counts}</p>
-      {card ? (
-        <div className="mx-card">
-          <div className="mx-card-state">{card.isNew ? "neu" : "fällig"}{card.difficult ? " · schwierig" : ""}</div>
-          <div className="mx-card-term">{withArticle(card)}</div>
-          {revealed ? (
-            <>
-              <div className="mx-card-translation">{card.translation}</div>
-              {card.example && <div className="mx-card-example">{card.example}</div>}
-              <div className="mx-grades">
-                <button type="button" disabled={busy} className="mx-grade mx-grade--again" onClick={() => grade("AGAIN")}>Nochmal</button>
-                <button type="button" disabled={busy} className="mx-grade mx-grade--hard" onClick={() => grade("HARD")}>Schwer</button>
-                <button type="button" disabled={busy} className="mx-grade mx-grade--good" onClick={() => grade("GOOD")}>Gut</button>
-                <button type="button" disabled={busy} className="mx-grade mx-grade--easy" onClick={() => grade("EASY")}>Leicht</button>
-              </div>
-            </>
-          ) : (
-            <button type="button" className="mx-button mx-button--primary" onClick={() => setRevealed(true)}>
-              Lösung zeigen
-            </button>
-          )}
-        </div>
-      ) : (
-        <p className="mx-muted">Für heute ist alles wiederholt. ¡Muy bien!</p>
-      )}
-      <button type="button" className="mx-button" onClick={onPractiseVocabulary}>
-        <Icon name="dialog" size={16} /> Mit ChatGPT Vokabeln üben
-      </button>
-    </div>
-  );
-}
-
-/** Stellt den Artikel voran, außer das Wort beginnt schon damit (z. B. „El español y yo“). */
-function withArticle(card: VocabularyCard): string {
-  const article = card.article.trim();
-  if (!article || card.term.toLowerCase().startsWith(article.toLowerCase() + " ")) {
-    return card.term;
-  }
-  return article + " " + card.term;
 }
 
 function ProgressPanel({ service, outline, onOpenPage, lessonNumber }: SidePanelProps) {

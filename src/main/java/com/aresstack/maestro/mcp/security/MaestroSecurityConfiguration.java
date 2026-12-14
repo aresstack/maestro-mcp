@@ -61,7 +61,9 @@ public class MaestroSecurityConfiguration {
                                 "/.well-known/oauth-protected-resource", "/",
                                 "/api/v1", "/api/v1/**",
                                 // Signierte Hörtext-Adressen prüfen ihre Signatur selbst.
-                                "/media/audio/*").permitAll()
+                                "/media/audio/*",
+                                // Angebotene Dateien liegen unter zufälligen, nur kurz gültigen Adressen.
+                                "/media/download/*").permitAll()
                         .anyRequest().denyAll());
         return http.build();
     }

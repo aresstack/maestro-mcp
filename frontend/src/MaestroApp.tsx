@@ -30,7 +30,8 @@ import type {
   SyncPlan,
   SyncResolution,
   TeacherMessage,
-  TeachingAction
+  TeachingAction,
+  VocabularyViewRequest
 } from "./domain/book";
 import { lessonOfPage } from "./domain/book";
 import { MaestroBookService } from "./infrastructure/MaestroBookService";
@@ -186,6 +187,7 @@ function MaestroApp() {
   const [panelOpen, setPanelOpen] = useState(read(PANEL_KEY) === "open");
   const [panelWidth, setPanelWidth] = useState(Math.max(260, Math.min(460, Number(read(PANEL_WIDTH_KEY)) || 300)));
   const [panelTab, setPanelTab] = useState<PanelTab>("exercises");
+  const [vocabularyRequest, setVocabularyRequest] = useState<VocabularyViewRequest | null>(null);
   const [messages, setMessages] = useState<TeacherMessage[]>([]);
   const [waiting, setWaiting] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -718,13 +720,20 @@ function MaestroApp() {
           });
         }
         // Ein Abgleich, den die KI vorbereitet hat, wartet auf Bestätigung durch den Lernenden.
-        if (tick % 2 === 1 && !syncPlanRef.current && !overwriteRef.current) {
-          const pending = await service.pending(courseId);
+        // Bei jedem Durchlauf, damit ein Wunsch aus dem Live-Unterricht („Zeige mir die Vokabeln …“) bald erscheint.
+        const pending = await service.pending(courseId);
+        if (!syncPlanRef.current && !overwriteRef.current) {
           if (pending.sync?.requestId && !decidedSyncs.current.has(pending.sync.requestId)) {
             setSyncPlan(pending.sync);
           } else if (pending.overwrite && !decidedSyncs.current.has(pending.overwrite.requestId)) {
             setOverwrite(pending.overwrite);
           }
+        }
+        if (pending.vocabulary && !decidedSyncs.current.has(pending.vocabulary.requestId)) {
+          decidedSyncs.current.add(pending.vocabulary.requestId);
+          setVocabularyRequest(pending.vocabulary);
+          setPanelTab("vocabulary");
+          setPanelOpen(true);
         }
         // Lehrerantworten, die im Chat ausgelöst wurden; während die App selbst wartet, fragt awaitReply ab.
         if (!awaiting && tick % 2 === 0) {
@@ -1109,6 +1118,7 @@ function MaestroApp() {
                 bookmarks={bookmarks}
                 service={service}
                 onClose={compact ? () => setPanelOpen(false) : undefined}
+                vocabularyRequest={vocabularyRequest}
                 onPractiseVocabulary={() => teacher?.say(
                   "Frag mich bitte Vokabeln" + (lesson ? " aus Lektion " + lesson.number : "") + " ab. "
                   + "[Maestro: maestro_vocabulary_due mit courseId=" + courseId

@@ -8,7 +8,7 @@ import com.aresstack.maestro.application.tutor.TutorAction;
 import com.aresstack.maestro.application.tutor.TutorPrompt;
 import com.aresstack.maestro.application.tutor.TutorRequest;
 import com.aresstack.maestro.application.vocabulary.MaestroVocabularyFacade;
-import com.aresstack.maestro.application.vocabulary.VocabularyStatistics;
+import com.aresstack.maestro.application.vocabulary.VocabularyFilter;
 import com.aresstack.maestro.application.workbook.MaestroWorkbookFacade;
 import com.aresstack.maestro.application.workbook.WorkbookPage;
 import com.aresstack.maestro.domain.exercise.AnswerFieldEvaluation;
@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Let ChatGPT act as Maestro's teacher: the tools supply the teaching rules, the learner's page, answers,
@@ -258,9 +259,11 @@ public class MaestroTeacherTools {
             annotations = @McpTool.McpAnnotations(readOnlyHint = false, destructiveHint = false, idempotentHint = false, openWorldHint = false),
             name = "maestro_vocabulary_due",
             title = "Fällige Vokabeln abrufen",
-            description = "Load the flashcards due for review (spaced repetition), most urgent first. On first use "
-                    + "the vocabulary lists of the book are imported. Ask the learner one card at a time and report "
-                    + "each result with maestro_vocabulary_review.",
+            description = "Load flashcards to quiz the learner (spaced repetition): by default due reviews first, "
+                    + "then new cards. 'selection' picks e.g. only NEW or DIFFICULT cards. On first use the "
+                    + "vocabulary lists of the book are imported. Ask the learner one card at a time and report "
+                    + "each result with maestro_vocabulary_review. To list words without quizzing use "
+                    + "maestro_vocabulary_list.",
             metaProvider = MaestroAppToolMetaProvider.class
     )
     public String vocabularyDue(
@@ -268,15 +271,21 @@ public class MaestroTeacherTools {
             @McpToolParam(required = false, description = "Limit to one lesson; 0 or empty for all lessons.")
             Integer lessonNumber,
             @McpToolParam(required = false, description = "Maximum number of cards, 1 to 50 (default 10).")
-            Integer limit) {
+            Integer limit,
+            @McpToolParam(required = false, description = "Several lessons, e.g. \"1-5\"; overrides lessonNumber.")
+            String lessons,
+            @McpToolParam(required = false, description = "DUE_AND_NEW (default), DUE, NEW, DIFFICULT, LEARNED, "
+                    + "LEARNING or ALL.") String selection) {
 
         LearningIdentity identity = identity();
-        int lesson = lessonNumber == null ? 0 : lessonNumber;
         if (vocabulary.deck(identity, courseId, 0).isEmpty()) {
             vocabulary.importFromBook(identity, courseId);
         }
         int count = limit == null ? 10 : Math.max(1, Math.min(50, limit));
-        return toJson(entries(vocabulary.nextCards(identity, courseId, lesson, count)));
+        Set<Integer> selected = lessons != null && !lessons.trim().isEmpty() ? LearningApiMapper.lessons(lessons)
+                : LearningApiMapper.lessons(lessonNumber == null ? "" : String.valueOf(lessonNumber));
+        return toJson(entries(vocabulary.studyCards(identity, courseId, selected,
+                VocabularyFilter.parse(selection, VocabularyFilter.DUE_AND_NEW), count, false).entries()));
     }
 
     @McpTool(
@@ -288,21 +297,17 @@ public class MaestroTeacherTools {
     )
     public String vocabularyStatistics(
             @McpToolParam(description = "Kurs-ID.") String courseId,
-            @McpToolParam(required = false, description = "Lektion; 0 oder leer für alle.") Integer lessonNumber) {
+            @McpToolParam(required = false, description = "Lektion; 0 oder leer für alle.") Integer lessonNumber,
+            @McpToolParam(required = false, description = "Mehrere Lektionen, z. B. \"1-5\"; leer für alle.")
+            String lessons) {
 
         LearningIdentity identity = identity();
         if (vocabulary.deck(identity, courseId, 0).isEmpty()) {
             vocabulary.importFromBook(identity, courseId);
         }
-        VocabularyStatistics statistics =
-                vocabulary.statistics(identity, courseId, lessonNumber == null ? 0 : lessonNumber);
-        Map<String, Object> result = new LinkedHashMap<String, Object>();
-        result.put("total", statistics.total());
-        result.put("fresh", statistics.fresh());
-        result.put("due", statistics.due());
-        result.put("learned", statistics.learned());
-        result.put("difficult", statistics.difficult());
-        return toJson(result);
+        Set<Integer> selected = lessons != null ? LearningApiMapper.lessons(lessons)
+                : LearningApiMapper.lessons(lessonNumber == null ? "" : String.valueOf(lessonNumber));
+        return toJson(mapper.vocabularyStatistics(vocabulary.statistics(identity, courseId, selected)));
     }
 
     @McpTool(

@@ -195,10 +195,49 @@ export interface VocabularyCard {
   article: string;
   example: string;
   repetitions: number;
+  intervalDays: number;
+  dueAtEpochMillis: number;
   /** Noch nie geübt; zählt nicht als fällig. */
   isNew: boolean;
+  /** Lernstand nach dem Wiederholungsalgorithmus der Maestro-Library. */
+  status: VocabularyStatus;
+  statusLabel: string;
   learned: boolean;
   difficult: boolean;
+}
+
+export type VocabularyStatus = "NEW" | "DUE" | "LEARNING" | "LEARNED";
+
+/** Kartenauswahl für Lerneinheit und Tabelle; die Bedeutung legt die Maestro-Library fest. */
+export type VocabularyFilter = "DUE_AND_NEW" | "DUE" | "NEW" | "LEARNING" | "LEARNED" | "DIFFICULT" | "ALL";
+
+export interface VocabularyPage {
+  /** Alle passenden Karten, unabhängig davon, wie viele geladen sind. */
+  total: number;
+  offset: number;
+  entries: VocabularyCard[];
+}
+
+/** Lerneinstellungen; der Server speichert sie je Lernendem. */
+export interface VocabularyPreferences {
+  view: "CARDS" | "TABLE";
+  /** Karten je Lerneinheit; 0 für alle. */
+  cardLimit: number;
+  selection: VocabularyFilter;
+  mode: "GRADED" | "PREVIEW";
+  direction: "SPANISH_TO_GERMAN" | "GERMAN_TO_SPANISH";
+  shuffle: boolean;
+  tableScope: "LESSON" | "ALL";
+}
+
+/** Wunsch der KI, die Vokabeln in der App zu zeigen (maestro_vocabulary_show). */
+export interface VocabularyViewRequest {
+  requestId: string;
+  view: "CARDS" | "TABLE";
+  lessons: number[];
+  allLessons: boolean;
+  status?: VocabularyFilter;
+  search: string;
 }
 
 export interface LessonProgress {

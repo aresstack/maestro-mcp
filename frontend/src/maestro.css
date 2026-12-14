@@ -1349,3 +1349,255 @@ button.mx-progress-row:hover {
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
+
+/* Vokabelreiter: Kopfzeile mit Zahlen, Umschalter Karten/Tabelle und Zahnrad. */
+.mx-vocab {
+  container-type: inline-size;
+}
+
+.mx-vocab-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.mx-vocab-counts {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.mx-segmented {
+  display: inline-flex;
+  border: 1px solid var(--mx-border);
+  border-radius: 7px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.mx-segmented button {
+  padding: 3px 8px;
+  border: none;
+  background: #ffffff;
+  color: var(--mx-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.mx-segmented button + button {
+  border-left: 1px solid var(--mx-border);
+}
+
+.mx-segmented button[aria-pressed="true"] {
+  background: rgba(26, 60, 140, 0.12);
+  color: #1a3c8c;
+}
+
+.mx-segmented button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.mx-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--mx-text);
+  cursor: pointer;
+}
+
+.mx-icon-button:hover:not(:disabled),
+.mx-icon-button[aria-pressed="true"] {
+  background: rgba(26, 60, 140, 0.1);
+}
+
+.mx-icon-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.mx-vocab-settings {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 8px;
+  border: 1px solid var(--mx-border);
+  border-radius: 8px;
+  background: #fafaf8;
+  font-size: 12px;
+}
+
+.mx-vocab-settings label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mx-vocab-settings select,
+.mx-vocab-settings input[type="number"] {
+  max-width: 60%;
+  font-size: 12px;
+}
+
+.mx-vocab-settings .mx-vocab-check {
+  justify-content: flex-start;
+}
+
+.mx-vocab-settings p {
+  margin: 0;
+}
+
+.mx-vocab-session {
+  margin: 0 0 6px;
+}
+
+.mx-card-state {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mx-card-flag {
+  border: none;
+  background: none;
+  color: #c4c9d1;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.mx-card-flag--on {
+  color: #e0a800;
+}
+
+.mx-card-nav {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+/* Tabelle: bleibt in schmaler Seitenleiste bedienbar. */
+.mx-vocab-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.mx-vocab-filters input[type="search"] {
+  flex: 1 1 140px;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--mx-border);
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.mx-vocab-filters select {
+  font-size: 12px;
+}
+
+.mx-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  table-layout: auto;
+}
+
+.mx-table th {
+  position: sticky;
+  top: 0;
+  background: #ffffff;
+  text-align: left;
+  border-bottom: 1px solid var(--mx-border);
+}
+
+.mx-table td {
+  padding: 4px 4px;
+  border-bottom: 1px solid #eef0f3;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.mx-sort {
+  padding: 3px 4px;
+  border: none;
+  background: none;
+  color: #5f6b7a;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mx-col-term {
+  font-weight: 600;
+}
+
+.mx-col-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.mx-status {
+  white-space: nowrap;
+}
+
+.mx-status--new {
+  color: #5f6b7a;
+}
+
+.mx-status--due {
+  color: #c0392b;
+}
+
+.mx-status--learning {
+  color: #b7791f;
+}
+
+.mx-status--learned {
+  color: #2e8b57;
+}
+
+.mx-due-inline {
+  display: none;
+  color: #5f6b7a;
+  font-weight: normal;
+}
+
+@container (max-width: 380px) {
+  .mx-col-due {
+    display: none;
+  }
+
+  .mx-due-inline {
+    display: block;
+  }
+
+  .mx-vocab-counts {
+    font-size: 11px;
+  }
+}
+
+.mx-vocab-edit td {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  background: #fafaf8;
+}
+
+.mx-vocab-edit input {
+  flex: 1 1 120px;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--mx-border);
+  border-radius: 6px;
+  font-size: 12px;
+}

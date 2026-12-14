@@ -11,7 +11,11 @@ import type {
   SyncResult,
   TeacherMessage,
   VocabularyCard,
-  VocabularyStatistics
+  VocabularyFilter,
+  VocabularyPage,
+  VocabularyPreferences,
+  VocabularyStatistics,
+  VocabularyViewRequest
 } from "../domain/book";
 import type { McpHostGateway } from "./McpHostGateway";
 
@@ -90,7 +94,9 @@ export class MaestroBookService {
   }
 
   /** Was die KI angestoßen hat und auf die Entscheidung des Lernenden wartet. */
-  public pending(courseId: string): Promise<{ sync: SyncPlan | null; overwrite: OverwriteRequest | null }> {
+  public pending(courseId: string): Promise<{
+    sync: SyncPlan | null; overwrite: OverwriteRequest | null; vocabulary: VocabularyViewRequest | null;
+  }> {
     return this.gateway.callServerTool("maestro_app_pending", { courseId });
   }
 
@@ -118,9 +124,47 @@ export class MaestroBookService {
     return this.gateway.callServerTool<ProgressReport>("maestro_progress", { courseId });
   }
 
-  /** Neue, fällige und gelernte Karten einer Lektion; 0 für alle Lektionen. */
-  public vocabularyStatistics(courseId: string, lessonNumber: number): Promise<VocabularyStatistics> {
-    return this.gateway.callServerTool("maestro_app_vocabulary_statistics", { courseId, lessonNumber });
+  /** Alle Vokabeln unabhängig von der Fälligkeit, gefiltert, sortiert und seitenweise. */
+  public vocabularyList(courseId: string, options: {
+    lessons: string; status: VocabularyFilter; search: string; offset: number; limit: number;
+    sort?: string; descending?: boolean;
+  }): Promise<VocabularyPage> {
+    return this.gateway.callServerTool("maestro_vocabulary_list", {
+      courseId, lessons: options.lessons, status: options.status, search: options.search,
+      offset: options.offset, limit: options.limit, sort: options.sort ?? "BOOK", descending: options.descending ?? false
+    });
+  }
+
+  /** Karten einer Lerneinheit nach Auswahl und Anzahl (0 = alle). */
+  public vocabularyCards(courseId: string, lessons: string, selection: VocabularyFilter, limit: number,
+                         shuffle: boolean): Promise<VocabularyPage> {
+    return this.gateway.callServerTool("maestro_app_vocabulary_cards", { courseId, lessons, selection, limit, shuffle });
+  }
+
+  public vocabularyPreferences(courseId: string): Promise<VocabularyPreferences> {
+    return this.gateway.callServerTool("maestro_app_vocabulary_preferences", { courseId });
+  }
+
+  public saveVocabularyPreferences(courseId: string, changes: Partial<VocabularyPreferences>): Promise<VocabularyPreferences> {
+    return this.gateway.callServerTool("maestro_app_vocabulary_save_preferences", { courseId, ...changes });
+  }
+
+  /** Legt eine eigene Vokabel an (ohne entryId) oder ändert eine vorhandene; der Lernstand bleibt. */
+  public saveVocabulary(courseId: string, entry: {
+    entryId?: string; lessonNumber: number; term: string; translation: string; example?: string;
+  }): Promise<VocabularyCard> {
+    return this.gateway.callServerTool("maestro_app_vocabulary_save", { courseId, ...entry });
+  }
+
+  /** Zur Wiederholung vormerken (repeat) oder als schwierig markieren. */
+  public markVocabulary(courseId: string, entryId: string, mark: { repeat?: boolean; difficult?: boolean }):
+    Promise<VocabularyCard> {
+    return this.gateway.callServerTool("maestro_vocabulary_mark", { courseId, entryId, ...mark });
+  }
+
+  /** Neue, fällige, schwierige und gelernte Karten der Lektionen, z. B. „9“ oder „1-5“; leer für alle. */
+  public vocabularyStatistics(courseId: string, lessons: string): Promise<VocabularyStatistics> {
+    return this.gateway.callServerTool("maestro_app_vocabulary_statistics", { courseId, lessons });
   }
 
   public dueCards(courseId: string, lessonNumber: number, limit: number): Promise<VocabularyCard[]> {
