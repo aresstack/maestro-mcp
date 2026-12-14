@@ -23,8 +23,9 @@ player.addEventListener("waiting", () => listeners.forEach(listener => listener(
 player.addEventListener("playing", () => listeners.forEach(listener => listener()));
 
 /**
- * Die Hörtexte einer Buchseite: Ein Klick spielt den Hörtext von einer signierten Adresse des Maestro-Servers ab,
- * ein weiterer Klick hält ihn an. ChatGPT erlaubt Audio nur von freigegebenen https-Adressen, nicht aus dem Speicher.
+ * Die Hörtexte einer Buchseite, an der Stelle der Übung wie im Hueber-Reader: Ein Klick spielt den Hörtext von
+ * einer signierten Adresse des Maestro-Servers ab, ein weiterer Klick hält ihn an. ChatGPT erlaubt Audio nur von
+ * freigegebenen https-Adressen, nicht aus dem Speicher.
  */
 export function AudioTracks({ service, courseId, lessonNumber, tracks }: AudioTracksProps) {
   const [, refresh] = useState(0);
@@ -66,27 +67,38 @@ export function AudioTracks({ service, courseId, lessonNumber, tracks }: AudioTr
     }
   };
 
+  const button = (track: AudioTrack, pinned: boolean) => {
+    const key = courseId + "/" + lessonNumber + "/" + track.id;
+    const playing = playingKey === key && !player.paused;
+    const busy = loading === key;
+    return (
+      <button
+        key={track.id}
+        type="button"
+        className={"mx-audio-track" + (pinned ? " mx-audio-track--pinned" : "")
+          + (playing ? " mx-audio-track--playing" : "") + (failed[key] ? " mx-audio-track--failed" : "")}
+        style={pinned ? { left: track.pageX! * 100 + "%", top: track.pageY! * 100 + "%" } : undefined}
+        title={failed[key] ? "Hörtext nicht abspielbar: " + failed[key]
+          : (playing ? "Anhalten: " : "Abspielen: ") + track.title}
+        disabled={busy}
+        onPointerDown={event => event.stopPropagation()}
+        onClick={() => { void toggle(track); }}
+      >
+        <span aria-hidden="true">{busy ? "…" : playing ? "❚❚" : "▶"}</span>
+        {/* Am Knopf die Nummer wie im Buch („▶ 5“), sonst der ganze Titel. */}
+        {" " + (pinned ? track.title.replace(/^Track\s*/i, "") : track.title)}
+      </button>
+    );
+  };
+
+  const sorted = [...tracks].sort((a, b) => a.title.localeCompare(b.title, "de", { numeric: true }));
+  const pinned = sorted.filter(track => track.pageX !== undefined && track.pageY !== undefined);
+  const loose = sorted.filter(track => track.pageX === undefined || track.pageY === undefined);
   return (
-    <div className="mx-audio" onPointerDown={event => event.stopPropagation()}>
-      {[...tracks].sort((a, b) => a.title.localeCompare(b.title, "de", { numeric: true })).map(track => {
-        const key = courseId + "/" + lessonNumber + "/" + track.id;
-        const playing = playingKey === key && !player.paused;
-        const busy = loading === key;
-        return (
-          <button
-            key={track.id}
-            type="button"
-            className={"mx-audio-track" + (playing ? " mx-audio-track--playing" : "")
-              + (failed[key] ? " mx-audio-track--failed" : "")}
-            title={failed[key] ? "Hörtext nicht abspielbar: " + failed[key] : playing ? "Anhalten" : "Hörtext abspielen"}
-            disabled={busy}
-            onClick={() => { void toggle(track); }}
-          >
-            <span aria-hidden="true">{busy ? "…" : playing ? "❚❚" : "▶"}</span>
-            {" " + track.title}
-          </button>
-        );
-      })}
-    </div>
+    <>
+      {/* Wie im Hueber-Reader: der Knopf sitzt an der Übung, zu der der Hörtext gehört. */}
+      {pinned.map(track => button(track, true))}
+      {loose.length > 0 && <div className="mx-audio">{loose.map(track => button(track, false))}</div>}
+    </>
   );
 }

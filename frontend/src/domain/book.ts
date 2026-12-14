@@ -98,6 +98,9 @@ export interface AnnotationLayer {
 export interface AudioTrack {
   id: string;
   title: string;
+  /** Lage des Audio-Symbols im Hueber-Reader als Bruchteil der Seite von oben links, falls bekannt. */
+  pageX?: number;
+  pageY?: number;
 }
 
 export interface BookPage {

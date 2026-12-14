@@ -379,6 +379,17 @@ button:disabled {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
+/* Abspielknopf an der Übung; der Punkt aus dem Hueber-Reader ist seine linke obere Ecke. */
+.mx-audio-track--pinned {
+  position: absolute;
+  z-index: 5;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 7px;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
 .mx-audio-track--playing {
   border-color: #2e8b57;
   color: #2e8b57;
