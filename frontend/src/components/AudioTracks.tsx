@@ -9,32 +9,26 @@ interface AudioTracksProps {
   tracks: AudioTrack[];
 }
 
-/** Geladene Hörtexte bleiben für die Sitzung erhalten, damit erneutes Abspielen sofort startet. */
-const loaded = new Map<string, string>();
+/** Signierte Adressen gelten einige Stunden; innerhalb der Sitzung startet erneutes Abspielen damit sofort. */
+const urls = new Map<string, string>();
 const player = new Audio();
 const listeners = new Set<() => void>();
 let playingKey = "";
 
+player.preload = "auto";
 player.addEventListener("ended", () => { playingKey = ""; listeners.forEach(listener => listener()); });
 player.addEventListener("pause", () => listeners.forEach(listener => listener()));
 player.addEventListener("play", () => listeners.forEach(listener => listener()));
-
-function base64Bytes(data: string): Uint8Array<ArrayBuffer> {
-  const text = atob(data);
-  const bytes = new Uint8Array(text.length);
-  for (let index = 0; index < text.length; index++) {
-    bytes[index] = text.charCodeAt(index);
-  }
-  return bytes;
-}
+player.addEventListener("waiting", () => listeners.forEach(listener => listener()));
+player.addEventListener("playing", () => listeners.forEach(listener => listener()));
 
 /**
- * Die Hörtexte einer Buchseite: Ein Klick lädt den Hörtext abschnittsweise über Maestro und spielt ihn ab,
- * ein weiterer Klick hält ihn an.
+ * Die Hörtexte einer Buchseite: Ein Klick spielt den Hörtext von einer signierten Adresse des Maestro-Servers ab,
+ * ein weiterer Klick hält ihn an. ChatGPT erlaubt Audio nur von freigegebenen https-Adressen, nicht aus dem Speicher.
  */
 export function AudioTracks({ service, courseId, lessonNumber, tracks }: AudioTracksProps) {
   const [, refresh] = useState(0);
-  const [progress, setProgress] = useState<Record<string, number>>({});
+  const [loading, setLoading] = useState("");
   const [failed, setFailed] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -42,27 +36,6 @@ export function AudioTracks({ service, courseId, lessonNumber, tracks }: AudioTr
     listeners.add(listener);
     return () => { listeners.delete(listener); };
   }, []);
-
-  const load = async (track: AudioTrack, key: string): Promise<string> => {
-    const parts: Uint8Array<ArrayBuffer>[] = [];
-    let offset = 0;
-    let total = 1;
-    let type = "audio/mpeg";
-    while (offset < total) {
-      const chunk = await service.audioChunk(courseId, lessonNumber, track.id, offset);
-      if (chunk.length === 0) {
-        break;
-      }
-      parts.push(base64Bytes(chunk.data));
-      offset += chunk.length;
-      total = chunk.totalBytes;
-      type = chunk.contentType;
-      setProgress(current => ({ ...current, [key]: Math.min(99, Math.round(offset / total * 100)) }));
-    }
-    const url = URL.createObjectURL(new Blob(parts, { type }));
-    loaded.set(key, url);
-    return url;
-  };
 
   const toggle = async (track: AudioTrack) => {
     const key = courseId + "/" + lessonNumber + "/" + track.id;
@@ -72,15 +45,24 @@ export function AudioTracks({ service, courseId, lessonNumber, tracks }: AudioTr
     }
     try {
       setFailed(current => ({ ...current, [key]: "" }));
-      const url = loaded.get(key) ?? await load(track, key);
-      setProgress(current => ({ ...current, [key]: 100 }));
+      setLoading(key);
       if (playingKey !== key) {
+        let url = urls.get(key);
+        if (!url) {
+          url = (await service.audioUrl(courseId, lessonNumber, track.id)).url;
+          urls.set(key, url);
+        }
         player.src = url;
         playingKey = key;
       }
       await player.play();
     } catch (error: unknown) {
+      // Eine abgelaufene Adresse beim nächsten Versuch neu holen.
+      urls.delete(key);
+      playingKey = "";
       setFailed(current => ({ ...current, [key]: error instanceof Error ? error.message : String(error) }));
+    } finally {
+      setLoading("");
     }
   };
 
@@ -89,8 +71,7 @@ export function AudioTracks({ service, courseId, lessonNumber, tracks }: AudioTr
       {[...tracks].sort((a, b) => a.title.localeCompare(b.title, "de", { numeric: true })).map(track => {
         const key = courseId + "/" + lessonNumber + "/" + track.id;
         const playing = playingKey === key && !player.paused;
-        const percent = progress[key];
-        const busy = percent !== undefined && percent < 100;
+        const busy = loading === key;
         return (
           <button
             key={track.id}
@@ -101,7 +82,7 @@ export function AudioTracks({ service, courseId, lessonNumber, tracks }: AudioTr
             disabled={busy}
             onClick={() => { void toggle(track); }}
           >
-            <span aria-hidden="true">{busy ? percent + " %" : playing ? "❚❚" : "▶"}</span>
+            <span aria-hidden="true">{busy ? "…" : playing ? "❚❚" : "▶"}</span>
             {" " + track.title}
           </button>
         );

@@ -23,7 +23,8 @@ public class MaestroResourceMetaProvider implements MetaProvider {
                         "domain", DOMAIN,
                         "csp", Map.of(
                                 "connectDomains", List.of(),
-                                "resourceDomains", List.of()
+                                // Hörtexte kommen über signierte Adressen vom eigenen Server.
+                                "resourceDomains", List.of(DOMAIN)
                         )
                 ),
                 // Vollbild ausdrücklich anbieten, wie es die OpenAI-Referenz vorsieht.
@@ -32,7 +33,7 @@ public class MaestroResourceMetaProvider implements MetaProvider {
                 "openai/widgetDomain", DOMAIN,
                 "openai/widgetCSP", Map.of(
                         "connect_domains", List.of(),
-                        "resource_domains", List.of()
+                        "resource_domains", List.of(DOMAIN)
                 ),
                 "openai/widgetDescription", "Maestro: interaktives Spanischbuch mit Lücken zum Ausfüllen, "
                         + "Markierungen, Vokabeltrainer und Lehrer."

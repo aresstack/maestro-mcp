@@ -59,7 +59,9 @@ public class MaestroSecurityConfiguration {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/actuator/health", "/actuator/health/**",
                                 "/.well-known/oauth-protected-resource", "/",
-                                "/api/v1", "/api/v1/**").permitAll()
+                                "/api/v1", "/api/v1/**",
+                                // Signierte Hörtext-Adressen prüfen ihre Signatur selbst.
+                                "/media/audio/*").permitAll()
                         .anyRequest().denyAll());
         return http.build();
     }

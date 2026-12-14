@@ -33,15 +33,9 @@ export class MaestroBookService {
     return this.gateway.callServerTool("maestro_app_page_state", { courseId, pdfPageNumbers });
   }
 
-  /** Einen Abschnitt eines Hörtexts laden; die Daten sind Base64-kodiert. */
-  public audioChunk(courseId: string, lessonNumber: number, audioTrackId: string, offset: number): Promise<{
-    contentType: string;
-    offset: number;
-    length: number;
-    totalBytes: number;
-    data: string;
-  }> {
-    return this.gateway.callServerTool("maestro_app_audio", { courseId, lessonNumber, audioTrackId, offset });
+  /** Eine signierte Adresse, unter der die App den Hörtext abspielen darf. */
+  public audioUrl(courseId: string, lessonNumber: number, audioTrackId: string): Promise<{ url: string }> {
+    return this.gateway.callServerTool("maestro_app_audio_url", { courseId, lessonNumber, audioTrackId });
   }
 
   public async saveAnswer(
